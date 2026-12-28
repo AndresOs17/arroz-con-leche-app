@@ -1268,3 +1268,21 @@ test('P66: ventaRapida con hora vacía y ahoraMs < inicio_sistema -> rechazada',
   const r = Dominio.ventaRapida(e, { fila: { tipo: 'MUESTRA', cantidad: 1, nota: '', procesado_en: '', hora: '' }, filaNum: 2 }, antesDelInicio);
   assert.strictEqual(r.ok, false);
 });
+
+test('P67: VENTA sobre presencial CANCELADO -> ok:false, sin sellar total_cop ni procesado_en', () => {
+  const e = estadoBase();
+  loteConStock(e, 'L-001', 5);
+  const hora = AHORA;
+  const claveVR = 'VR-2-' + Math.floor(hora / 1000);
+  // Pedido presencial ya cancelado con esa clave.
+  e.pedidos.push({
+    pedido_id: 'P-0001', estado_pedido: 'CANCELADO', estado_pago: 'DEVUELTO',
+    metodo_previsto: 'EFECTIVO', canal: 'PRESENCIAL', idempotency_key: claveVR,
+    total_calculado_cop: 10000, resumen: '2 MEDIANO (sin pasas)', entregado_en: '',
+  });
+  const r = Dominio.ventaRapida(e, { fila: { tipo: 'VENTA', cantidad: 2, medio_pago: 'EFECTIVO', procesado_en: '', hora: hora }, filaNum: 2 }, hora);
+  assert.strictEqual(r.ok, false);
+  // No describe cambios: ni insertar ni actualizar (no sella total_cop ni procesado_en).
+  assert.deepStrictEqual(r.cambios.insertar, {});
+  assert.deepStrictEqual(r.cambios.actualizar, []);
+});

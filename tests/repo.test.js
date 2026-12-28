@@ -110,6 +110,7 @@ function cargarContexto(opciones) {
     props: Object.assign({ SHEET_ID: 'id-libro', TELEGRAM_BOT_TOKEN: 'token-x', TELEGRAM_CHAT_ID: 'chat-x' }, opciones.props || {}),
     fetchRespuestas: opciones.fetchRespuestas || [],
     fetchLlamadas: [],
+    lockActivo: false, // espía: ¿el lock está tomado en el instante de cada efecto?
     errores: [],
     htmlCreado: null,
   };
@@ -121,8 +122,8 @@ function cargarContexto(opciones) {
   const LockService = {
     getScriptLock() {
       return {
-        tryLock(ms) { return estadoGlobal.lockDevuelve; },
-        releaseLock() {},
+        tryLock(ms) { if (estadoGlobal.lockDevuelve) estadoGlobal.lockActivo = true; return estadoGlobal.lockDevuelve; },
+        releaseLock() { estadoGlobal.lockActivo = false; },
       };
     },
   };
@@ -133,7 +134,8 @@ function cargarContexto(opciones) {
   };
   const UrlFetchApp = {
     fetch(url, opts) {
-      estadoGlobal.fetchLlamadas.push({ url, opts });
+      // Registrar el estado del lock en el instante exacto del efecto externo.
+      estadoGlobal.fetchLlamadas.push({ url, opts, lockActivoAlLlamar: estadoGlobal.lockActivo });
       const r = estadoGlobal.fetchRespuestas.shift() || { code: 200, body: '{"ok":true}' };
       if (r.throws) throw new Error('fetch falló');
       return {
@@ -245,7 +247,9 @@ test('R2: plan PRESENCIAL omite estado_pedido/reservado/estado_pago/entregado_en
       movimientos: [{ mov_id: 'M-0002', pedido_id: 'P-0001' }],
     },
     actualizar: [
+      // Venta_rapida va ANTES de Lotes en la entrada para probar el .sort().
       { hoja: 'Venta_rapida', fila: 2, cambios: { procesado_en: 3000, total_cop: 10000 } },
+      { hoja: 'Lotes', fila: 5, cambios: { mensaje: 'actualizado' } },
     ],
   };
   const plan = ctx.repoPlanificarCambios_(cambios);
@@ -263,7 +267,9 @@ test('R2: plan PRESENCIAL omite estado_pedido/reservado/estado_pago/entregado_en
   assert.equal(cierre.cambios.estado_pedido, 'ENTREGADO');
   assert.equal(cierre.cambios.estado_pago, 'VERIFICADO');
   assert.equal(cierre.cambios.entregado_en, 2000);
-  // 3b: Venta_rapida al final.
+  // 3b: hay 2 actualizaciones de otras pestañas; Venta_rapida queda DESPUÉS de Lotes.
+  assert.equal(plan.actualizarOtras.length, 2);
+  assert.equal(plan.actualizarOtras[0].hoja, 'Lotes');
   assert.equal(plan.actualizarOtras[plan.actualizarOtras.length - 1].hoja, 'Venta_rapida');
 });
 
@@ -413,6 +419,10 @@ test('R7: crearPedido lanza saneado ante !tryLock; alEditar no propaga, loguea, 
   const e = { range: Object.assign(range, { getSheet: () => hojaP }) };
   assert.doesNotThrow(() => c3.ctx.alEditar(e));
   assert.ok(c3.estado.errores.length > 0, 'alEditar registró error');
+  // Además: desmarca la casilla y deja un aviso en mensaje.
+  assert.equal(hojaP._celda('confirmar_check', 2), false, 'confirmar_check desmarcada tras fallo');
+  const msg = hojaP._celda('mensaje', 2);
+  assert.ok(typeof msg === 'string' && msg.trim() !== '', 'mensaje no quedó vacío');
 });
 
 // --------------------------------------------------------------------------
@@ -435,12 +445,62 @@ test('R8: crearPedido envía Telegram con fila saneada, valida ok:true, marca al
   assert.ok(/Metodo: EFECTIVO/.test(payloadTel.text), 'incluye metodo_previsto');
   assert.ok(/Nota: tocar timbre/.test(payloadTel.text), 'incluye nota_cliente');
   assert.ok(/Tel: 3001234567/.test(payloadTel.text));
+  // (3) fetch ocurre FUERA del lock (lock liberado en el instante de la llamada).
+  assert.equal(estado.fetchLlamadas[0].lockActivoAlLlamar, false, 'Telegram fuera del lock');
   // alerta_enviada quedó como Date en la fila del pedido.
   const filaNum = ctx.repoFilaDePedido_(ss, res.pedido_id);
   assert.ok(filaNum > 0);
   assert.ok(ss._hojas.Pedidos._celda('alerta_enviada', filaNum) instanceof Date, 'alerta_enviada es Date');
 
-  // Fallo de Telegram no cancela el pedido.
+  // (1) Reintento de un pedido WEB YA COMPLETO con alerta_enviada vacía -> NO reenvía.
+  const cCompleto = cargarContexto({ fetchRespuestas: [{ code: 200, body: '{"ok":true}' }] });
+  const ssC = cCompleto.estado.ssActual;
+  sembrarConfig(ssC, { acepta_pedidos: true, pasas_activas: true, max_vasos_por_pedido: 4, ttl_reserva_min: 30, inicio_sistema: new Date(Date.now() - 86400000) });
+  sembrarProductoMediano(ssC);
+  sembrarLoteConStock(ssC, 'L-001', 5, 2, 2);
+  // Pedido completo con la misma clave y alerta_enviada vacía (ej: Telegram falló antes).
+  ssC._hojas.Pedidos._ponerFila(2, { pedido_id: 'P-0001', canal: 'WEB', estado_pedido: 'NUEVO', estado_pago: 'PENDIENTE', telefono: '3001234567', idempotency_key: CLAVE_OK, total_calculado_cop: 10000, resumen: '2 MEDIANO (sin pasas)', reservado_hasta: new Date(Date.now() + 1800000), alerta_enviada: '' });
+  ssC._hojas.Items._ponerFila(2, { item_id: 'I-0001', pedido_id: 'P-0001', producto_id: 'MEDIANO', cantidad: 2, con_pasas: false, precio_unit_cop: 5000 });
+  const resC = cCompleto.ctx.crearPedido(payloadWeb({ cantidad: 2 }));
+  assert.equal(resC.ok, true);
+  assert.equal(cCompleto.estado.fetchLlamadas.length, 0, 'pedido WEB ya completo no reenvía Telegram');
+
+  // (2) Completar un pedido WEB INCOMPLETO con alerta_enviada vacía -> envía y marca.
+  const cInc = cargarContexto({ fetchRespuestas: [{ code: 200, body: '{"ok":true}' }] });
+  const ssI = cInc.estado.ssActual;
+  sembrarConfig(ssI, { acepta_pedidos: true, pasas_activas: true, max_vasos_por_pedido: 4, ttl_reserva_min: 30, inicio_sistema: new Date(Date.now() - 86400000) });
+  sembrarProductoMediano(ssI);
+  sembrarLoteConStock(ssI, 'L-001', 5, 2, 2);
+  ssI._hojas.Pedidos._ponerFila(2, { pedido_id: 'P-0001', canal: 'WEB', estado_pedido: '', estado_pago: 'PENDIENTE', telefono: '3001234567', idempotency_key: CLAVE_OK, total_calculado_cop: '', resumen: '', alerta_enviada: '' });
+  ssI._hojas.Items._ponerFila(2, { item_id: 'I-0001', pedido_id: 'P-0001', producto_id: 'MEDIANO', cantidad: 2, con_pasas: false, precio_unit_cop: 5000 });
+  const resI = cInc.ctx.crearPedido(payloadWeb({ cantidad: 2 }));
+  assert.equal(resI.ok, true);
+  assert.equal(cInc.estado.fetchLlamadas.length, 1, 'completar WEB incompleto sí alerta');
+  const filaI = cInc.ctx.repoFilaDePedido_(ssI, 'P-0001');
+  assert.ok(ssI._hojas.Pedidos._celda('alerta_enviada', filaI) instanceof Date, 'marca alerta_enviada como Date');
+
+  // (4) repoMarcarAlertaEnviada_ no escribe si el pedido_id ya no coincide.
+  const cMarca = cargarContexto();
+  const ssM = cMarca.estado.ssActual;
+  ssM._hojas.Pedidos._ponerFila(3, { pedido_id: 'P-0009' }); // en filaNum 3 hay otro pedido
+  cMarca.ctx.repoMarcarAlertaEnviada_(ssM, 3, 'P-0001', new Date());
+  assert.equal(ssM._hojas.Pedidos._celda('alerta_enviada', 3), '', 'no marca si pedido_id no coincide');
+
+  // (5) Fallos de Telegram (HTTP 500, JSON inválido, excepción de fetch) no cancelan.
+  for (const resp of [{ code: 500, body: 'err' }, { code: 200, body: 'no-json' }, { throws: true }]) {
+    const cf = cargarContexto({ fetchRespuestas: [resp] });
+    const ssf = cf.estado.ssActual;
+    sembrarConfig(ssf, { acepta_pedidos: true, pasas_activas: true, max_vasos_por_pedido: 4, ttl_reserva_min: 30, inicio_sistema: new Date(Date.now() - 86400000) });
+    sembrarProductoMediano(ssf);
+    sembrarLoteConStock(ssf, 'L-001', 5, 2, 2);
+    let rf;
+    assert.doesNotThrow(() => { rf = cf.ctx.crearPedido(payloadWeb({ cantidad: 2 })); }, 'fallo Telegram no lanza');
+    assert.equal(rf.ok, true, 'pedido ok pese a fallo Telegram');
+    const ff = cf.ctx.repoFilaDePedido_(ssf, rf.pedido_id);
+    assert.ok(!(ssf._hojas.Pedidos._celda('alerta_enviada', ff) instanceof Date), 'no marca alerta ante fallo Telegram');
+  }
+
+  // Fallo de Telegram (ok:false) no cancela el pedido.
   const c2 = cargarContexto({ fetchRespuestas: [{ code: 200, body: '{"ok":false}' }] });
   const ss2 = c2.estado.ssActual;
   sembrarConfig(ss2, { acepta_pedidos: true, pasas_activas: true, max_vasos_por_pedido: 4, ttl_reserva_min: 30, inicio_sistema: new Date(Date.now() - 86400000) });
@@ -462,16 +522,29 @@ test('R9: alEditar: sin getSheet sale antes del lock; multicelda desmarca solo _
   c1.ctx.alEditar({ range: { getRow: () => 2 } }); // sin getSheet
   assert.equal(c1.estado.openByIdCalls, 0, 'no abrió el libro');
 
-  // Multicelda: desmarca solo _check, escribe aviso, sin abrir libro (no Dominio).
+  // Multicelda con datos reales: sembrar true en casillas _check y 'DATO' en una
+  // columna no-_check (cliente_nombre). Debe desmarcar SOLO _check y no tocar 'DATO'.
   const c2 = cargarContexto();
   const ssP = c2.estado.ssActual;
   const hojaP = ssP._hojas.Pedidos;
-  const r = hojaP.getRange(2, 1, 2, 2); // A2:B3 (confirmar_check, verificado_check)
+  const colNombre = ESQUEMA.Pedidos.indexOf('cliente_nombre') + 1; // 7
+  // Precondiciones: casillas marcadas y un dato real en cliente_nombre (filas 2 y 3).
+  for (const f of [2, 3]) {
+    hojaP._ponerFila(f, { confirmar_check: true, verificado_check: true, cliente_nombre: 'DATO' });
+  }
+  // Rango A2:G3 abarca las 5 _check, pedido_id y cliente_nombre.
+  const r = hojaP.getRange(2, 1, 2, colNombre);
   const e2 = { range: Object.assign(r, { getSheet: () => hojaP }) };
   c2.ctx.alEditar(e2);
   assert.equal(c2.estado.openByIdCalls, 0, 'multicelda no abre libro');
   assert.equal(hojaP._celda('mensaje', 2), 'Edita una casilla a la vez.');
   assert.equal(hojaP._celda('mensaje', 3), 'Edita una casilla a la vez.');
+  // Solo las _check pasaron a false; cliente_nombre intacto.
+  assert.equal(hojaP._celda('confirmar_check', 2), false);
+  assert.equal(hojaP._celda('verificado_check', 2), false);
+  assert.equal(hojaP._celda('confirmar_check', 3), false);
+  assert.equal(hojaP._celda('cliente_nombre', 2), 'DATO', 'dato no-_check intacto');
+  assert.equal(hojaP._celda('cliente_nombre', 3), 'DATO', 'dato no-_check intacto');
 
   // pedido_id vacío: desmarca, avisa y no abre libro (no lee pestañas).
   const c3 = cargarContexto();
@@ -544,6 +617,47 @@ test('R10b: codeMermaLoteFechaDudosa_ corre tras procesado_en y clave; detecta v
     movimientos: [{ mov_id: 'M-1', tipo: 'ENVASADO', referencia_id: 'MEDIANO', lote_id: 'L-001', cantidad: 3 }],
   };
   assert.equal(ctx.codeMermaLoteFechaDudosa_(estado2, Date.now()), null);
+});
+
+test('R10b-vía-alEditar: MERMA con vence_en vacío desmarca y avisa; con clave ya existente sí sella procesado_en', () => {
+  const colListo = ESQUEMA.Venta_rapida.indexOf('listo_check') + 1;
+
+  // Caso 1: MERMA con lote con saldo y vence_en vacío -> guarda detiene.
+  const c1 = cargarContexto();
+  const ss1 = c1.estado.ssActual;
+  sembrarConfig(ss1, { inicio_sistema: new Date(Date.now() - 86400000) });
+  sembrarProductoMediano(ss1);
+  // Lote con saldo (ENVASADO +3) pero vence_en vacío.
+  ss1._hojas.Lotes._ponerFila(2, { lote_id: 'L-001', negocio_id: 'arroz-2026', cocinado_en: new Date(Date.now() - 3600000), vence_en: '', volumen_neto_ml: 900, vasos_a_envasar: 3, costo_total_lote_cop: 1000 });
+  ss1._hojas.Movimientos._ponerFila(2, { mov_id: 'M-0001', negocio_id: 'arroz-2026', creado_en: new Date(Date.now() - 3600000), tipo: 'ENVASADO', referencia_id: 'MEDIANO', lote_id: 'L-001', pedido_id: '', cantidad: 3, costo_cop: '', nota: '' });
+  const vr1 = ss1._hojas.Venta_rapida;
+  // hora ya presente (válida, >= inicio) para que la clave sea estable.
+  const horaFila = new Date(Math.floor(Date.now() / 1000) * 1000);
+  vr1._ponerFila(2, { tipo: 'MERMA', cantidad: 2, nota: 'daño', procesado_en: '', hora: horaFila });
+  const rr1 = vr1.getRange(2, colListo, 1, 1); rr1.setValue(true);
+  c1.ctx.alEditar({ range: Object.assign(rr1, { getSheet: () => vr1 }) });
+  assert.ok(/vence_en/.test(String(vr1._celda('mensaje', 2))), 'avisa sobre vence_en');
+  assert.equal(vr1._celda('listo_check', 2), false, 'desmarca listo_check');
+  assert.equal(vr1._celda('procesado_en', 2), '', 'no sella procesado_en');
+
+  // Caso 2: ya existe el movimiento MERMA con la clave VR-2-<seg> -> la guarda
+  // NO bloquea (aunque haya vence_en vacío) y sí sella procesado_en.
+  const c2 = cargarContexto();
+  const ss2 = c2.estado.ssActual;
+  sembrarConfig(ss2, { inicio_sistema: new Date(Date.now() - 86400000) });
+  sembrarProductoMediano(ss2);
+  ss2._hojas.Lotes._ponerFila(2, { lote_id: 'L-001', negocio_id: 'arroz-2026', cocinado_en: new Date(Date.now() - 3600000), vence_en: '', volumen_neto_ml: 900, vasos_a_envasar: 3, costo_total_lote_cop: 1000 });
+  ss2._hojas.Movimientos._ponerFila(2, { mov_id: 'M-0001', negocio_id: 'arroz-2026', creado_en: new Date(Date.now() - 3600000), tipo: 'ENVASADO', referencia_id: 'MEDIANO', lote_id: 'L-001', pedido_id: '', cantidad: 3, costo_cop: '', nota: '' });
+  const vr2 = ss2._hojas.Venta_rapida;
+  const horaFila2 = new Date(Math.floor(Date.now() / 1000) * 1000);
+  const claveVR = 'VR-2-' + Math.floor(horaFila2.getTime() / 1000);
+  // Movimiento MERMA previo con esa clave (fila ya ejecutada antes de un corte).
+  ss2._hojas.Movimientos._ponerFila(3, { mov_id: 'M-0002', negocio_id: 'arroz-2026', creado_en: horaFila2, tipo: 'MERMA', referencia_id: 'MEDIANO', lote_id: 'L-001', pedido_id: '', cantidad: -2, costo_cop: '', nota: claveVR + ' daño' });
+  vr2._ponerFila(2, { tipo: 'MERMA', cantidad: 2, nota: 'daño', procesado_en: '', hora: horaFila2 });
+  const rr2 = vr2.getRange(2, colListo, 1, 1); rr2.setValue(true);
+  c2.ctx.alEditar({ range: Object.assign(rr2, { getSheet: () => vr2 }) });
+  assert.ok(vr2._celda('procesado_en', 2) instanceof Date, 'sella procesado_en (clave ya existente, guarda no bloquea)');
+  assert.equal(vr2._celda('listo_check', 2), true, 'listo_check queda marcada');
 });
 
 // --------------------------------------------------------------------------

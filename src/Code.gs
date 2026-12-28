@@ -72,9 +72,11 @@ function crearPedido(payload) {
 
     // Decidir si se debe alertar: pedido nuevo insertado, o completar WEB
     // incompleto con alerta_enviada vacía. No en recibos ya completos.
+    // Se evalúa en memoria ANTES de aplicar los cambios (el pedido debía estar
+    // incompleto antes del reintento; un WEB ya completo no reenvía Telegram).
     var huboPedidoNuevo = !!(res.cambios && res.cambios.insertar &&
       res.cambios.insertar.pedidos && res.cambios.insertar.pedidos.length);
-    var completoWebIncompleto = codeEsCompletarWebIncompleto_(ss, res);
+    var completoWebIncompleto = codeEsCompletarWebIncompleto_(estado, res, huboPedidoNuevo);
 
     var ejecucion = repoAplicarCambios_(ss, res.cambios);
     SpreadsheetApp.flush();
@@ -198,19 +200,22 @@ function codeRespuestaPedidoNavegador_(r) {
   };
 }
 
-// ¿El resultado completa un pedido WEB incompleto cuya alerta_enviada está
-// vacía? (no hubo inserción de pedido pero sí actualización de estado).
-function codeEsCompletarWebIncompleto_(ss, res) {
+// ¿El resultado completa un pedido WEB que estaba INCOMPLETO (estado_pedido
+// vacío) con alerta_enviada vacía? Se evalúa sobre el `estado` leído ANTES de
+// aplicar los cambios (sin releer Sheets), para no reenviar Telegram a un
+// pedido WEB ya completo que devolvió recibo (§5, §8).
+function codeEsCompletarWebIncompleto_(estado, res, huboPedidoNuevo) {
   if (!res.pedido_id) return false;
-  var huboInsert = !!(res.cambios && res.cambios.insertar &&
-    res.cambios.insertar.pedidos && res.cambios.insertar.pedidos.length);
-  if (huboInsert) return false;
-  var filaNum = repoFilaDePedido_(ss, res.pedido_id);
-  if (filaNum < 0) return false;
-  var fila = repoLeerFilaObjeto_(ss, 'Pedidos', filaNum);
-  if (String(fila.canal).trim() !== 'WEB') return false;
-  // alerta_enviada vacía = no enviada.
-  return fila.alerta_enviada === '' || fila.alerta_enviada === null || fila.alerta_enviada === undefined;
+  if (huboPedidoNuevo) return false; // pedido nuevo: ruta aparte
+  var objetivo = String(res.pedido_id).trim();
+  var previo = null;
+  for (var i = 0; i < estado.pedidos.length; i++) {
+    if (String(estado.pedidos[i].pedido_id).trim() === objetivo) { previo = estado.pedidos[i]; break; }
+  }
+  if (!previo) return false;
+  if (String(previo.canal).trim() !== 'WEB') return false;
+  if (!codeCeldaVacia_(previo.estado_pedido)) return false; // debía estar incompleto
+  return codeCeldaVacia_(previo.alerta_enviada);            // y sin alerta previa
 }
 
 // --------------------------------------------------------------------------
@@ -318,7 +323,6 @@ function codeAlEditarLotes_(ss, hoja, fila, col, colNombre, encabezados) {
 function codeAlEditarVentaRapida_(ss, hoja, fila, col, encabezados) {
   var colProcesado = repoColIndice_(encabezados, 'procesado_en');
   var colHora = repoColIndice_(encabezados, 'hora');
-  var colTipo = repoColIndice_(encabezados, 'tipo');
 
   // 1. procesado_en primero: si tiene valor, no hace nada más.
   var procesado = colProcesado > 0 ? hoja.getRange(fila, colProcesado).getValue() : '';

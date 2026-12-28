@@ -364,8 +364,16 @@ function repoInsertarLote_(ss, nombreHoja, filas) {
   if (alto < 1) throw new Error('Sin filas de datos en ' + nombreHoja + ' (maxRows=' + hoja.getMaxRows() + ').');
 
   var colClave = repoColIndice_(encabezados, REPO_CLAVE_[nombreHoja]);
+  if (colClave < 0) throw new Error('No se encontró la columna clave ' + REPO_CLAVE_[nombreHoja] + ' en ' + nombreHoja);
   var columnaClave = hoja.getRange(2, colClave, alto, 1).getValues();
-  var inicio = repoPrimeraFilaLibre_(hoja, encabezados, nombreHoja);
+
+  // Primera fila libre reutilizando columnaClave (sin releer la columna).
+  var inicio = -1;
+  for (var p = 0; p < columnaClave.length; p++) {
+    var vp = columnaClave[p][0];
+    if (typeof vp === 'string') vp = vp.trim();
+    if (repoEsVacio_(vp)) { inicio = p + 2; break; }
+  }
   if (inicio < 0) throw new Error('Sin filas libres en ' + nombreHoja + ' (maxRows=' + hoja.getMaxRows() + ').');
 
   // Verificar bloque contiguo libre del tamaño necesario.

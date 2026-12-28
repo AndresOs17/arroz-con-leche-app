@@ -1,5 +1,5 @@
 /**
- * Dominio.js — Lógica pura de venta-v1 (contrato v6).
+ * Dominio.js — Lógica pura de venta-v1 (contrato v7).
  *
  * JavaScript puro: sin APIs de Google ni de Node, sin import/export,
  * sin campos privados (#), sin new Date() sin argumentos. La hora llega
@@ -1273,6 +1273,11 @@ const Dominio = {
 
   _vrVenta(estado, datos, ahoraMs, fila, hora, claveVR) {
     const existente = estado.pedidos.find((p) => this._trim(p.idempotency_key) === claveVR);
+
+    // Un presencial CANCELADO no puede procesarse como venta (§8 / H6).
+    if (existente && this._norm(existente.estado_pedido) === 'CANCELADO') {
+      return this._rechazo('El pedido presencial fue cancelado; no se puede procesar como venta.');
+    }
 
     // Pedido ya completo: solo marcar la fila si falta procesado_en (§8).
     if (existente && this._pedidoCompleto(existente)) {
