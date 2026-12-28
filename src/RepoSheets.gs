@@ -1,18 +1,13 @@
 /**
- * RepoSheets.gs — Acceso a Google Sheets para venta-v1 (contrato v6).
+ * RepoSheets.gs — Acceso a Google Sheets para venta-v1 (contrato v7).
  *
- * Lee y escribe SIEMPRE por nombre de encabezado (fila 1), nunca por índice
- * fijo. Todas las funciones terminan en `_` (nada público aquí).
+ * Sin funciones públicas: todo termina en `_`. Acceso SIEMPRE por nombre de
+ * encabezado (fila 1). Prohibido appendRow / getLastRow. Recibe el `ss` ya
+ * abierto (no llama openById por pestaña).
  *
- * Normalización al leer:
- *   - Date -> milisegundos (getTime()). Celda vacía -> ''.
- *   - Config: ciertos campos de texto se fuerzan a string recortado.
- *   - Resto de pestañas: se recortan IDs y estados.
- *
- * Al escribir:
- *   - ms (number con pinta de fecha) -> Date en columnas de fecha.
- *   - No se usan appendRow ni getLastRow: se escribe en la primera fila cuya
- *     columna clave esté vacía (las casillas llegan hasta la fila 200).
+ * El protocolo físico de 3 pasos (§8) se planifica con la función PURA
+ * `repoPlanificarCambios_(cambios)` (sin APIs de Google, testeable en Node vm)
+ * y lo ejecuta `repoEjecutarPlan_(ss, plan)`.
  */
 
 // --------------------------------------------------------------------------
@@ -21,7 +16,7 @@
 
 // Columnas de fecha por pestaña (se convierten ms <-> Date).
 var REPO_COLS_FECHA_ = {
-  Pedidos: ['creado_en', 'reservado_hasta', 'entregado_en'],
+  Pedidos: ['creado_en', 'reservado_hasta', 'entregado_en', 'alerta_enviada'],
   Lotes: ['cocinado_en', 'vence_en'],
   Movimientos: ['creado_en'],
   Pagos: ['registrado_en'],
@@ -46,22 +41,18 @@ var REPO_CONFIG_TEXTO_ = [
 
 // Campos a recortar (string) en pestañas que no son Config.
 var REPO_CAMPOS_RECORTAR_ = {
-  pedido_id: true, lote_id: true, referencia_id: true, producto_id: true,
-  estado: true, estado_pedido: true, estado_pago: true, tipo: true, canal: true,
+  pedido_id: true, item_id: true, pago_id: true, mov_id: true, lote_id: true,
+  referencia_id: true, producto_id: true, negocio_id: true, estado: true,
+  estado_pedido: true, estado_pago: true, tipo: true, canal: true,
+  idempotency_key: true, metodo_previsto: true, metodo_real: true,
 };
 
 // --------------------------------------------------------------------------
 // Acceso base
 // --------------------------------------------------------------------------
 
-function repoLibro_() {
-  var id = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
-  if (!id) throw new Error('Falta la propiedad de script SPREADSHEET_ID.');
-  return SpreadsheetApp.openById(id);
-}
-
-function repoHoja_(nombre) {
-  var hoja = repoLibro_().getSheetByName(nombre);
+function repoHoja_(ss, nombre) {
+  var hoja = ss.getSheetByName(nombre);
   if (!hoja) throw new Error('No existe la pestaña: ' + nombre);
   return hoja;
 }
@@ -82,20 +73,26 @@ function repoColIndice_(encabezados, nombre) {
   return -1;
 }
 
+function repoEsVacio_(v) {
+  return v === '' || v === null || v === undefined;
+}
+
 // --------------------------------------------------------------------------
 // Normalización de valores
 // --------------------------------------------------------------------------
 
-// Celda de la hoja -> valor de dominio.
+// Celda de la hoja -> valor de dominio. Date válido -> ms; inválido/vacío -> ''.
 function repoNormalizarCelda_(valor) {
-  if (valor instanceof Date) return valor.getTime();
+  if (valor instanceof Date) {
+    var t = valor.getTime();
+    return isNaN(t) ? '' : t;
+  }
   if (valor === null || valor === undefined) return '';
   return valor;
 }
 
-// Aplica recortes y coerciones de texto según la pestaña.
+// Aplica recortes/coerciones de texto según la pestaña (no Config).
 function repoNormalizarFila_(nombreHoja, fila) {
-  if (nombreHoja === 'Config') return fila; // Config se maneja aparte.
   for (var k in fila) {
     if (!Object.prototype.hasOwnProperty.call(fila, k)) continue;
     if (REPO_CAMPOS_RECORTAR_[k] && typeof fila[k] === 'string') {
@@ -110,9 +107,10 @@ function repoNormalizarFila_(nombreHoja, fila) {
 // --------------------------------------------------------------------------
 
 // Lee una pestaña como arreglo de objetos {encabezado: valor}.
-// Solo filas con contenido en la columna clave (si la pestaña tiene clave).
-function repoLeerPestana_(nombreHoja) {
-  var hoja = repoHoja_(nombreHoja);
+// Regla §4: en Movimientos NO se descarta una fila con referencia_id = MEDIANO
+// (tras trim) aunque su clave (mov_id) esté vacía.
+function repoLeerPestana_(ss, nombreHoja) {
+  var hoja = repoHoja_(ss, nombreHoja);
   var encabezados = repoEncabezados_(hoja);
   var ancho = encabezados.length;
   var altoDatos = hoja.getMaxRows() - 1;
@@ -120,6 +118,7 @@ function repoLeerPestana_(nombreHoja) {
 
   var datos = hoja.getRange(2, 1, altoDatos, ancho).getValues();
   var clave = REPO_CLAVE_[nombreHoja] || null;
+  var colRef = repoColIndice_(encabezados, 'referencia_id');
   var out = [];
 
   for (var r = 0; r < datos.length; r++) {
@@ -128,20 +127,40 @@ function repoLeerPestana_(nombreHoja) {
     for (var c = 0; c < ancho; c++) {
       var v = repoNormalizarCelda_(datos[r][c]);
       fila[encabezados[c]] = v;
-      if (v !== '' && v !== null && v !== undefined) vacia = false;
+      if (!repoEsVacio_(v)) vacia = false;
     }
     if (vacia) continue;
-    if (clave && (fila[clave] === '' || fila[clave] === null || fila[clave] === undefined)) {
-      continue; // sin clave: no cuenta como fila de datos
+    repoNormalizarFila_(nombreHoja, fila);
+
+    // Movimientos: nunca descartar en silencio un MEDIANO (tras trim) sin mov_id.
+    var esMedianoSinClave = false;
+    if (nombreHoja === 'Movimientos' && colRef > 0) {
+      var ref = fila.referencia_id;
+      if (typeof ref === 'string' && ref.trim() === 'MEDIANO' && repoEsVacio_(fila.mov_id)) {
+        esMedianoSinClave = true;
+      }
     }
-    out.push(repoNormalizarFila_(nombreHoja, fila));
+    if (!esMedianoSinClave && clave && repoEsVacio_(fila[clave])) continue;
+    out.push(fila);
   }
   return out;
 }
 
+// Lee una fila concreta (1-based) de una pestaña como objeto saneado.
+function repoLeerFilaObjeto_(ss, nombreHoja, filaNum) {
+  var hoja = repoHoja_(ss, nombreHoja);
+  var encabezados = repoEncabezados_(hoja);
+  var ancho = encabezados.length;
+  if (ancho < 1) return {};
+  var valores = hoja.getRange(filaNum, 1, 1, ancho).getValues()[0];
+  var obj = {};
+  for (var c = 0; c < ancho; c++) obj[encabezados[c]] = repoNormalizarCelda_(valores[c]);
+  return repoNormalizarFila_(nombreHoja, obj);
+}
+
 // Config como objeto plano { clave: valor }.
-function repoLeerConfig_() {
-  var hoja = repoHoja_('Config');
+function repoLeerConfig_(ss) {
+  var hoja = repoHoja_(ss, 'Config');
   var encabezados = repoEncabezados_(hoja);
   var colClave = repoColIndice_(encabezados, 'clave');
   var colValor = repoColIndice_(encabezados, 'valor');
@@ -158,7 +177,7 @@ function repoLeerConfig_() {
     if (clave === '') continue;
     var valor = repoNormalizarCelda_(datos[r][colValor - 1]);
     if (REPO_CONFIG_TEXTO_.indexOf(clave) !== -1) {
-      valor = (valor === '' ? '' : String(valor).trim());
+      valor = repoEsVacio_(valor) ? '' : String(valor).trim();
     }
     cfg[clave] = valor;
   }
@@ -166,36 +185,139 @@ function repoLeerConfig_() {
 }
 
 // Estado completo para el dominio.
-function repoLeerEstado_() {
+function repoLeerEstado_(ss) {
   return {
-    config: repoLeerConfig_(),
-    productos: repoLeerPestana_('Productos'),
-    lotes: repoLeerPestana_('Lotes'),
-    movimientos: repoLeerPestana_('Movimientos'),
-    pedidos: repoLeerPestana_('Pedidos'),
-    items: repoLeerPestana_('Items'),
-    pagos: repoLeerPestana_('Pagos'),
+    config: repoLeerConfig_(ss),
+    productos: repoLeerPestana_(ss, 'Productos'),
+    lotes: repoLeerPestana_(ss, 'Lotes'),
+    movimientos: repoLeerPestana_(ss, 'Movimientos'),
+    pedidos: repoLeerPestana_(ss, 'Pedidos'),
+    items: repoLeerPestana_(ss, 'Items'),
+    pagos: repoLeerPestana_(ss, 'Pagos'),
   };
+}
+
+// Localiza la fila (1-based) de un pedido por pedido_id (recortado). -1 si no,
+// o si el pedido_id es vacío/solo espacios.
+function repoFilaDePedido_(ss, pedidoId) {
+  if (typeof pedidoId !== 'string' && typeof pedidoId !== 'number') return -1;
+  var objetivo = String(pedidoId).trim();
+  if (objetivo === '') return -1;
+  var hoja = repoHoja_(ss, 'Pedidos');
+  var encabezados = repoEncabezados_(hoja);
+  var colId = repoColIndice_(encabezados, 'pedido_id');
+  if (colId < 0) return -1;
+  var alto = hoja.getMaxRows() - 1;
+  if (alto < 1) return -1;
+  var ids = hoja.getRange(2, colId, alto, 1).getValues();
+  for (var i = 0; i < ids.length; i++) {
+    if (String(ids[i][0]).trim() === objetivo) return i + 2;
+  }
+  return -1;
+}
+
+// --------------------------------------------------------------------------
+// Planificación PURA del protocolo de 3 pasos (§8) — sin APIs de Google
+// --------------------------------------------------------------------------
+
+// Columnas omitidas en el paso 1 al insertar un pedido nuevo, según canal.
+function repoColsOmitidasPedido_(ped) {
+  var canal = (ped && typeof ped.canal === 'string') ? ped.canal.trim() : ped.canal;
+  if (canal === 'PRESENCIAL') {
+    return { estado_pedido: true, reservado_hasta: true, estado_pago: true, entregado_en: true };
+  }
+  // WEB (y cualquier otro): conserva estado_pago PENDIENTE, omite estado y reserva.
+  return { estado_pedido: true, reservado_hasta: true };
+}
+
+// Divide un cambios de Dominio en un plan de 3 pasos.
+// Devuelve { insertarPedidos, insertarHijas, actualizarPedidos, actualizarOtras }.
+//   insertarPedidos: [{ fila, cerrar }]  (cerrar = columnas omitidas a sellar en 3a)
+//   insertarHijas:   { Items, Pagos, Movimientos, Lotes }  (arreglos, en orden)
+//   actualizarPedidos: [{ pedido_id, cambios, nuevo }]  (nuevo = si vino de insertar)
+//   actualizarOtras:  [{ hoja, fila, cambios }]  (Venta_rapida siempre al final)
+function repoPlanificarCambios_(cambios) {
+  var insertar = (cambios && cambios.insertar) || {};
+  var actualizar = (cambios && cambios.actualizar) || [];
+
+  var plan = {
+    insertarPedidos: [],
+    insertarHijas: { Items: [], Pagos: [], Movimientos: [], Lotes: [] },
+    actualizarPedidos: [],
+    actualizarOtras: [],
+  };
+
+  // Paso 1: pedidos nuevos (fila completa salvo columnas omitidas).
+  var pedidosNuevos = insertar.pedidos || [];
+  for (var i = 0; i < pedidosNuevos.length; i++) {
+    var ped = pedidosNuevos[i];
+    var cerrar = repoColsOmitidasPedido_(ped);
+    // Lo que se "cierra" en 3a son las columnas omitidas que la fila sí trae.
+    var cambiosCierre = {};
+    for (var col in cerrar) {
+      if (Object.prototype.hasOwnProperty.call(ped, col)) cambiosCierre[col] = ped[col];
+    }
+    plan.insertarPedidos.push({ fila: ped, omitir: cerrar });
+    plan.actualizarPedidos.push({ pedido_id: String(ped.pedido_id).trim(), cambios: cambiosCierre, nuevo: true });
+  }
+
+  // Paso 2: hijas en orden fijo.
+  if (insertar.items) plan.insertarHijas.Items = insertar.items.slice();
+  if (insertar.pagos) plan.insertarHijas.Pagos = insertar.pagos.slice();
+  if (insertar.movimientos) plan.insertarHijas.Movimientos = insertar.movimientos.slice();
+  if (insertar.lotes) plan.insertarHijas.Lotes = insertar.lotes.slice();
+
+  // Paso 3: repartir actualizaciones entre pedidos (3a) y otras (3b).
+  for (var a = 0; a < actualizar.length; a++) {
+    var act = actualizar[a];
+    if (act.hoja === 'Pedidos') {
+      var pid = String(act.pedido_id).trim();
+      // Fusiona con el cierre si el pedido también fue insertado.
+      var fusionado = null;
+      for (var k = 0; k < plan.actualizarPedidos.length; k++) {
+        if (plan.actualizarPedidos[k].pedido_id === pid) { fusionado = plan.actualizarPedidos[k]; break; }
+      }
+      if (fusionado) {
+        for (var c2 in act.cambios) {
+          if (Object.prototype.hasOwnProperty.call(act.cambios, c2)) fusionado.cambios[c2] = act.cambios[c2];
+        }
+      } else {
+        plan.actualizarPedidos.push({ pedido_id: pid, cambios: act.cambios || {}, nuevo: false });
+      }
+    } else {
+      plan.actualizarOtras.push({ hoja: act.hoja, fila: act.fila, cambios: act.cambios || {} });
+    }
+  }
+
+  // Venta_rapida siempre al final del paso 3b.
+  plan.actualizarOtras.sort(function (x, y) {
+    var xv = x.hoja === 'Venta_rapida' ? 1 : 0;
+    var yv = y.hoja === 'Venta_rapida' ? 1 : 0;
+    return xv - yv;
+  });
+
+  return plan;
 }
 
 // --------------------------------------------------------------------------
 // Escritura — utilidades
 // --------------------------------------------------------------------------
 
-// Primera fila (1-based absoluta) cuya columna clave está vacía, buscando en
-// todo el rango de datos (fila 2 en adelante). No usa getLastRow.
+// Primera fila (1-based absoluta) cuya columna clave está vacía (ya recortada).
+// No usa getLastRow. -1 si no hay espacio.
 function repoPrimeraFilaLibre_(hoja, encabezados, nombreHoja) {
   var clave = REPO_CLAVE_[nombreHoja];
   var colClave = repoColIndice_(encabezados, clave);
   if (colClave < 0) throw new Error('No se encontró la columna clave ' + clave + ' en ' + nombreHoja);
   var alto = hoja.getMaxRows() - 1;
-  if (alto < 1) throw new Error('La pestaña ' + nombreHoja + ' no tiene filas de datos.');
+  if (alto < 1) return -1;
   var valores = hoja.getRange(2, colClave, alto, 1).getValues();
   for (var i = 0; i < valores.length; i++) {
     var v = valores[i][0];
-    if (v === '' || v === null || v === undefined) return i + 2;
+    if (typeof v === 'string') v = v.trim();
+    if (repoEsVacio_(v)) return i + 2;
   }
-  return -1; // sin espacio libre
+  return -1;
 }
 
 // Convierte un valor de dominio a valor de celda para `nombreHoja`/`col`.
@@ -209,13 +331,12 @@ function repoValorCelda_(nombreHoja, col, valor) {
 }
 
 // Inserta una fila-objeto en la primera fila libre. `omitir` son columnas que
-// se dejan vacías aunque la fila-objeto traiga valor (para el orden seguro).
-// Devuelve el número de fila usada, o -1 si no había espacio.
-function repoInsertarFila_(nombreHoja, filaObj, omitir) {
-  var hoja = repoHoja_(nombreHoja);
+// quedan vacías aunque la fila traiga valor. Devuelve el número de fila usada.
+function repoInsertarPedidoFila_(ss, filaObj, omitir) {
+  var hoja = repoHoja_(ss, 'Pedidos');
   var encabezados = repoEncabezados_(hoja);
-  var filaNum = repoPrimeraFilaLibre_(hoja, encabezados, nombreHoja);
-  if (filaNum < 0) throw new Error('Sin filas libres en ' + nombreHoja + ' (hasta la fila 200).');
+  var filaNum = repoPrimeraFilaLibre_(hoja, encabezados, 'Pedidos');
+  if (filaNum < 0) throw new Error('Sin filas libres en Pedidos (maxRows=' + hoja.getMaxRows() + ').');
   omitir = omitir || {};
   var ancho = encabezados.length;
   var destino = hoja.getRange(filaNum, 1, 1, ancho);
@@ -224,143 +345,142 @@ function repoInsertarFila_(nombreHoja, filaObj, omitir) {
     var col = encabezados[c];
     if (omitir[col]) continue;
     if (Object.prototype.hasOwnProperty.call(filaObj, col)) {
-      actuales[c] = repoValorCelda_(nombreHoja, col, filaObj[col]);
+      actuales[c] = repoValorCelda_('Pedidos', col, filaObj[col]);
     }
   }
   destino.setValues([actuales]);
   return filaNum;
 }
 
-// Inserta en lote varias filas-objeto de la MISMA pestaña con un solo setValues
-// cuando es posible (bloque contiguo desde la primera libre).
-function repoInsertarLote_(nombreHoja, filas) {
+// Inserta en lote filas-objeto de la MISMA pestaña con UN solo setValues en un
+// bloque contiguo libre. Sin getValues por fila, sin fallback 1x1. Lanza error
+// si no hay bloque contiguo del tamaño necesario.
+function repoInsertarLote_(ss, nombreHoja, filas) {
   if (!filas || filas.length === 0) return;
-  var hoja = repoHoja_(nombreHoja);
+  var hoja = repoHoja_(ss, nombreHoja);
   var encabezados = repoEncabezados_(hoja);
   var ancho = encabezados.length;
-  var inicio = repoPrimeraFilaLibre_(hoja, encabezados, nombreHoja);
-  if (inicio < 0) throw new Error('Sin filas libres en ' + nombreHoja + '.');
-
-  // Verifica que haya un bloque contiguo libre del tamaño necesario; si la
-  // clave de alguna fila intermedia está ocupada, cae a inserción una por una.
-  var colClave = repoColIndice_(encabezados, REPO_CLAVE_[nombreHoja]);
   var alto = hoja.getMaxRows() - 1;
-  var disponibles = hoja.getRange(2, colClave, alto, 1).getValues();
-  var contiguoOk = true;
+  if (alto < 1) throw new Error('Sin filas de datos en ' + nombreHoja + ' (maxRows=' + hoja.getMaxRows() + ').');
+
+  var colClave = repoColIndice_(encabezados, REPO_CLAVE_[nombreHoja]);
+  var columnaClave = hoja.getRange(2, colClave, alto, 1).getValues();
+  var inicio = repoPrimeraFilaLibre_(hoja, encabezados, nombreHoja);
+  if (inicio < 0) throw new Error('Sin filas libres en ' + nombreHoja + ' (maxRows=' + hoja.getMaxRows() + ').');
+
+  // Verificar bloque contiguo libre del tamaño necesario.
   for (var k = 0; k < filas.length; k++) {
     var idx = (inicio - 2) + k;
-    if (idx >= disponibles.length) { contiguoOk = false; break; }
-    var vv = disponibles[idx][0];
-    if (!(vv === '' || vv === null || vv === undefined)) { contiguoOk = false; break; }
+    if (idx >= columnaClave.length) {
+      throw new Error('Sin bloque contiguo libre en ' + nombreHoja + ' (maxRows=' + hoja.getMaxRows() + ').');
+    }
+    var vv = columnaClave[idx][0];
+    if (typeof vv === 'string') vv = vv.trim();
+    if (!repoEsVacio_(vv)) {
+      throw new Error('Sin bloque contiguo libre en ' + nombreHoja + ' (maxRows=' + hoja.getMaxRows() + ').');
+    }
   }
 
-  if (!contiguoOk) {
-    for (var f = 0; f < filas.length; f++) repoInsertarFila_(nombreHoja, filas[f], null);
-    return;
-  }
-
+  // Construir la matriz solo en memoria (sin getValues dentro del bucle).
   var matriz = [];
   for (var r = 0; r < filas.length; r++) {
-    var destino = hoja.getRange(inicio + r, 1, 1, ancho).getValues()[0];
-    for (var c2 = 0; c2 < ancho; c2++) {
-      var col2 = encabezados[c2];
-      if (Object.prototype.hasOwnProperty.call(filas[r], col2)) {
-        destino[c2] = repoValorCelda_(nombreHoja, col2, filas[r][col2]);
-      }
+    var destino = [];
+    for (var c = 0; c < ancho; c++) {
+      var col = encabezados[c];
+      destino.push(Object.prototype.hasOwnProperty.call(filas[r], col)
+        ? repoValorCelda_(nombreHoja, col, filas[r][col]) : '');
     }
     matriz.push(destino);
   }
   hoja.getRange(inicio, 1, filas.length, ancho).setValues(matriz);
 }
 
-// Aplica un objeto de cambios a una fila ya existente, identificada por el
-// número de fila (1-based). Escribe solo las columnas presentes en `cambios`.
-function repoActualizarFilaNum_(nombreHoja, filaNum, cambios) {
-  var hoja = repoHoja_(nombreHoja);
+// Actualiza una fila existente escribiendo SOLO las columnas de `cambios`.
+function repoActualizarFilaNum_(ss, nombreHoja, filaNum, cambios) {
+  var hoja = repoHoja_(ss, nombreHoja);
   var encabezados = repoEncabezados_(hoja);
   var ancho = encabezados.length;
   var rango = hoja.getRange(filaNum, 1, 1, ancho);
   var fila = rango.getValues()[0];
+  var hayCambios = false;
   for (var c = 0; c < ancho; c++) {
     var col = encabezados[c];
     if (Object.prototype.hasOwnProperty.call(cambios, col)) {
       fila[c] = repoValorCelda_(nombreHoja, col, cambios[col]);
+      hayCambios = true;
     }
   }
-  rango.setValues([fila]);
-}
-
-// Localiza la fila (1-based) de un pedido por pedido_id (recortado). -1 si no.
-function repoFilaDePedido_(pedidoId) {
-  var hoja = repoHoja_('Pedidos');
-  var encabezados = repoEncabezados_(hoja);
-  var colId = repoColIndice_(encabezados, 'pedido_id');
-  var alto = hoja.getMaxRows() - 1;
-  if (alto < 1) return -1;
-  var ids = hoja.getRange(2, colId, alto, 1).getValues();
-  var objetivo = String(pedidoId).trim();
-  for (var i = 0; i < ids.length; i++) {
-    if (String(ids[i][0]).trim() === objetivo) return i + 2;
-  }
-  return -1;
+  if (hayCambios) rango.setValues([fila]);
 }
 
 // Escribe un mensaje en la columna `mensaje` de una fila concreta.
-function repoEscribirMensajeFila_(nombreHoja, filaNum, mensaje) {
-  var hoja = repoHoja_(nombreHoja);
+function repoEscribirMensajeFila_(ss, nombreHoja, filaNum, mensaje) {
+  var hoja = repoHoja_(ss, nombreHoja);
   var encabezados = repoEncabezados_(hoja);
   var col = repoColIndice_(encabezados, 'mensaje');
   if (col < 0) return;
-  hoja.getRange(filaNum, col).setValue(mensaje === null || mensaje === undefined ? '' : mensaje);
+  hoja.getRange(filaNum, col).setValue(repoEsVacio_(mensaje) ? '' : mensaje);
 }
 
-// Escribe un mensaje en la fila de un pedido (por pedido_id).
-function repoEscribirMensajePedido_(pedidoId, mensaje) {
-  var filaNum = repoFilaDePedido_(pedidoId);
-  if (filaNum > 0) repoEscribirMensajeFila_('Pedidos', filaNum, mensaje);
+// Marca alerta_enviada (fecha real) escribiendo SOLO esa celda, tras verificar
+// que el pedido_id de filaNum sigue coincidiendo (tras trim). No usa
+// repoActualizarFilaNum_ para no pisar cambios concurrentes de alEditar.
+function repoMarcarAlertaEnviada_(ss, filaNum, pedidoId, fechaDate) {
+  var hoja = repoHoja_(ss, 'Pedidos');
+  var encabezados = repoEncabezados_(hoja);
+  var colId = repoColIndice_(encabezados, 'pedido_id');
+  var colAlerta = repoColIndice_(encabezados, 'alerta_enviada');
+  if (colId < 0 || colAlerta < 0) return;
+  var actual = String(hoja.getRange(filaNum, colId).getValue()).trim();
+  if (actual !== String(pedidoId).trim()) return;
+  hoja.getRange(filaNum, colAlerta).setValue(fechaDate);
 }
 
 // --------------------------------------------------------------------------
-// Aplicación de los cambios del dominio en orden seguro
+// Ejecución del plan de 3 pasos. Devuelve { filas: { pedido_id -> filaNum } }.
 // --------------------------------------------------------------------------
 
-// Aplica cambios = { insertar: {...}, actualizar: [...] } respetando el orden:
-//   1) Pedidos nuevos: fila completa salvo estado_pedido y reservado_hasta.
-//   2) items, pagos, movimientos, lotes en lote (un setValues por pestaña).
-//   3) actualizar (estado_pedido, estado_pago, reservado_hasta, entregado_en...).
-// Devuelve un mapa { 'P-xxxx': filaNum } de los pedidos insertados.
-function repoAplicarCambios_(cambios) {
-  var insertar = (cambios && cambios.insertar) || {};
-  var actualizar = (cambios && cambios.actualizar) || [];
-  var filasPedidoInsertado = {};
+function repoEjecutarPlan_(ss, plan) {
+  var filas = {};
 
-  // 1) Pedidos nuevos primero (incompletos hasta el paso 3).
-  if (insertar.pedidos && insertar.pedidos.length) {
-    for (var i = 0; i < insertar.pedidos.length; i++) {
-      var ped = insertar.pedidos[i];
-      var filaNum = repoInsertarFila_('Pedidos', ped, { estado_pedido: true, reservado_hasta: true });
-      if (ped.pedido_id) filasPedidoInsertado[String(ped.pedido_id).trim()] = filaNum;
+  // Paso 1: pedidos nuevos (incompletos hasta 3a).
+  for (var i = 0; i < plan.insertarPedidos.length; i++) {
+    var ip = plan.insertarPedidos[i];
+    var filaNum = repoInsertarPedidoFila_(ss, ip.fila, ip.omitir);
+    if (ip.fila.pedido_id) filas[String(ip.fila.pedido_id).trim()] = filaNum;
+  }
+
+  // Paso 2: hijas en orden fijo (un setValues por pestaña).
+  repoInsertarLote_(ss, 'Items', plan.insertarHijas.Items);
+  repoInsertarLote_(ss, 'Pagos', plan.insertarHijas.Pagos);
+  repoInsertarLote_(ss, 'Movimientos', plan.insertarHijas.Movimientos);
+  repoInsertarLote_(ss, 'Lotes', plan.insertarHijas.Lotes);
+
+  // Paso 3a: cerrar columnas omitidas y actualizaciones de pedidos existentes.
+  for (var a = 0; a < plan.actualizarPedidos.length; a++) {
+    var ap = plan.actualizarPedidos[a];
+    if (!ap.cambios || Object.keys(ap.cambios).length === 0) continue;
+    var fp = filas[ap.pedido_id];
+    if (!fp) fp = repoFilaDePedido_(ss, ap.pedido_id);
+    if (fp && fp > 0) {
+      repoActualizarFilaNum_(ss, 'Pedidos', fp, ap.cambios);
+      filas[ap.pedido_id] = fp;
     }
   }
 
-  // 2) Hijas en lote.
-  if (insertar.items && insertar.items.length) repoInsertarLote_('Items', insertar.items);
-  if (insertar.pagos && insertar.pagos.length) repoInsertarLote_('Pagos', insertar.pagos);
-  if (insertar.movimientos && insertar.movimientos.length) repoInsertarLote_('Movimientos', insertar.movimientos);
-  if (insertar.lotes && insertar.lotes.length) repoInsertarLote_('Lotes', insertar.lotes);
-
-  // 3) Actualizaciones al final.
-  for (var a = 0; a < actualizar.length; a++) {
-    var act = actualizar[a];
-    var hoja = act.hoja;
-    var cambiosFila = act.cambios || {};
-    if (hoja === 'Pedidos') {
-      var fp = (act.pedido_id && filasPedidoInsertado[String(act.pedido_id).trim()]) || repoFilaDePedido_(act.pedido_id);
-      if (fp && fp > 0) repoActualizarFilaNum_('Pedidos', fp, cambiosFila);
-    } else if (typeof act.fila === 'number') {
-      repoActualizarFilaNum_(hoja, act.fila, cambiosFila);
+  // Paso 3b: otras pestañas (Venta_rapida al final por el sort del plan).
+  for (var b = 0; b < plan.actualizarOtras.length; b++) {
+    var ao = plan.actualizarOtras[b];
+    if (typeof ao.fila === 'number') {
+      repoActualizarFilaNum_(ss, ao.hoja, ao.fila, ao.cambios);
     }
   }
 
-  return filasPedidoInsertado;
+  return { filas: filas };
+}
+
+// Planifica + ejecuta. Devuelve el mapa pedido_id -> filaNum.
+function repoAplicarCambios_(ss, cambios) {
+  var plan = repoPlanificarCambios_(cambios);
+  return repoEjecutarPlan_(ss, plan);
 }

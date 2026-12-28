@@ -208,8 +208,14 @@ const Dominio = {
       if (!idsLotes.has(this._norm(m.lote_id))) {
         return { ok: false, mensaje: 'Movimiento MEDIANO con lote_id inexistente: operación detenida.' };
       }
-      if (this._num(m.cantidad) === null) {
+      var cant = this._num(m.cantidad);
+      if (cant === null) {
         return { ok: false, mensaje: 'Movimiento MEDIANO con cantidad no numérica: operación detenida.' };
+      }
+      // ENTREGA MEDIANO debe descontar (cantidad < 0). Positiva o cero es
+      // stock inconsistente; no se enmascara con Math.abs.
+      if (this._norm(m.tipo) === 'ENTREGA' && cant >= 0) {
+        return { ok: false, mensaje: 'Movimiento ENTREGA MEDIANO con cantidad no negativa: operación detenida.' };
       }
     }
     return { ok: true };
@@ -249,10 +255,14 @@ const Dominio = {
   },
 
   _vasosEntregados(estado, pedidoId) {
+    // Las filas ENTREGA MEDIANO son negativas (§4). Vasos entregados = -suma de
+    // las cantidades negativas. Nunca se usa Math.abs: una cantidad positiva es
+    // stock inconsistente que detiene la operación en _validarMovimientosMediano.
     let n = 0;
     for (const m of estado.movimientos) {
       if (this._norm(m.tipo) === 'ENTREGA' && this._norm(m.referencia_id) === 'MEDIANO' && this._norm(m.pedido_id) === this._norm(pedidoId)) {
-        n += Math.abs(this._num(m.cantidad) || 0);
+        const cant = this._num(m.cantidad);
+        if (cant !== null && cant < 0) n += -cant;
       }
     }
     return n;
@@ -395,7 +405,8 @@ const Dominio = {
 
   disponibilidad(estado, ahoraMs) {
     const cfg = estado.config || {};
-    const txt = (k) => (typeof cfg[k] === 'string' ? cfg[k] : '');
+    // Textos ausentes o de solo espacios (tras trim) -> '' (§6).
+    const txt = (k) => (typeof cfg[k] === 'string' ? cfg[k].trim() : '');
     const prod = this._productoMediano(estado);
     const activo = prod && this._esVerdadero(prod.activo);
 
@@ -425,8 +436,8 @@ const Dominio = {
       return base;
     }
 
-    // Producto activo: nombre y capacidad.
-    base.producto_nombre = typeof prod.nombre === 'string' ? prod.nombre : '';
+    // Producto activo: nombre (trim -> '') y capacidad.
+    base.producto_nombre = typeof prod.nombre === 'string' ? prod.nombre.trim() : '';
     const cap = this._num(prod.capacidad_oz);
     base.capacidad_oz = (cap !== null && cap > 0) ? cap : null;
 
@@ -559,9 +570,10 @@ const Dominio = {
       return this._rechazo('No pudimos registrar tu pedido. Escríbenos por WhatsApp', salidaVacia);
     }
 
-    // 2. idempotency_key: formato y no empezar por VR-, antes de buscar.
+    // 2. idempotency_key: 16-64 chars, sin empezar por '-' ni por 'VR-',
+    //    validado antes de buscar. El primer char es [A-Za-z0-9].
     const key = datos.idempotency_key;
-    if (typeof key !== 'string' || !/^[A-Za-z0-9-]{16,64}$/.test(key) || key.indexOf('VR-') === 0) {
+    if (typeof key !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9-]{15,63}$/.test(key) || key.indexOf('VR-') === 0) {
       return this._rechazo('idempotency_key inválida.', salidaVacia);
     }
     const existente = estado.pedidos.find((p) => this._trim(p.idempotency_key) === key);
@@ -978,8 +990,13 @@ const Dominio = {
           },
         };
       }
-      // Entrega parcial: descontar solo la diferencia (valida §4 dentro).
-      return this._entregarDescontar(estado, p, ahoraMs, faltan);
+      // Recuperación parcial (faltan > 0): exige pago VERIFICADO y no CANCELADO
+      // antes de validar stock y descontar solo la diferencia (§8).
+      if (p.estado_pago !== 'VERIFICADO') return this._rechazo('El pago no está verificado.');
+      if (p.estado_pedido === 'CANCELADO') return this._rechazo('El pedido está cancelado.');
+      // Un pedido ENTREGADO sin entregado_en con pago VERIFICADO valida saldo vigente.
+      const porSaldoVig = (p.estado_pedido === 'ENTREGADO' && this._esVacio(p.entregado_en));
+      return this._entregarDescontar(estado, p, ahoraMs, faltan, porSaldoVig);
     }
 
     // Camino normal.
@@ -987,17 +1004,17 @@ const Dominio = {
     if (p.estado_pedido === 'CANCELADO') return this._rechazo('El pedido está cancelado.');
     if (p.estado_pedido === 'ENTREGADO') return this._rechazo('El pedido ya fue entregado.');
 
-    return this._entregarDescontar(estado, p, ahoraMs, faltan);
+    return this._entregarDescontar(estado, p, ahoraMs, faltan, false);
   },
 
-  _entregarDescontar(estado, p, ahoraMs, faltan) {
+  _entregarDescontar(estado, p, ahoraMs, faltan, forzarSaldoVigente) {
     // §4: detención por stock inconsistente (camino normal y recuperación parcial).
     const chk = this._validarMovimientosMediano(estado);
     if (!chk.ok) return this._rechazo(chk.mensaje);
     const chkApart = this._validarItemsApartados(estado, ahoraMs, p.pedido_id);
     if (!chkApart.ok) return this._rechazo(chkApart.mensaje);
 
-    const aparta = this._vasosApartadosDe(estado, p, ahoraMs) > 0;
+    const aparta = forzarSaldoVigente || this._vasosApartadosDe(estado, p, ahoraMs) > 0;
     if (aparta) {
       if (this._saldoVigente(estado, ahoraMs) < faltan) return this._rechazo('No hay saldo vigente suficiente para entregar.');
     } else {
@@ -1229,7 +1246,13 @@ const Dominio = {
     if (hora !== null && hora < inicio) {
       return this._rechazo('Fila manual anterior al inicio del sistema.');
     }
-    if (hora === null) hora = ahoraMs;
+    if (hora === null) {
+      // hora vacía: se usa ahoraMs, pero rechazar si es anterior al inicio.
+      if (ahoraMs < inicio) {
+        return this._rechazo('Fila manual anterior al inicio del sistema.');
+      }
+      hora = ahoraMs;
+    }
 
     const horaSeg = Math.floor(hora / 1000);
     const claveVR = 'VR-' + datos.filaNum + '-' + horaSeg;

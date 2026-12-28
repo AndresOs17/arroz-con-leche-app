@@ -1187,3 +1187,84 @@ test('P61: pedido_id y Pagos.estado con espacios -> apartan, no duplican Items/p
   const c = Dominio.cancelar(eC, { pedido_id: 'P-0001' }, AHORA);
   assert.strictEqual(c.ok, false);
 });
+
+// --------------------------------------------------------------------------
+// Prompt 2.5 (contrato v7): P62-P66.
+// --------------------------------------------------------------------------
+
+test('P62: disponibilidad recorta textos de Config y producto_nombre (espacios -> "")', () => {
+  const e = estadoBase();
+  loteConStock(e, 'L-001', 3);
+  e.config.nombre_venta = '   ';          // solo espacios -> ''
+  e.config.whatsapp_contacto = '  3001  '; // recorta
+  e.config.llave_pago = '   ';            // -> ''
+  e.productos[0].nombre = '  Arroz  ';    // producto_nombre -> 'Arroz'
+  const d = Dominio.disponibilidad(e, AHORA);
+  assert.strictEqual(d.nombre_venta, '');
+  assert.strictEqual(d.whatsapp_contacto, '3001');
+  assert.strictEqual(d.llave_pago, '');
+  assert.strictEqual(d.producto_nombre, 'Arroz');
+  // producto_nombre con solo espacios -> ''.
+  const e2 = estadoBase(); loteConStock(e2, 'L-001', 3);
+  e2.productos[0].nombre = '   ';
+  assert.strictEqual(Dominio.disponibilidad(e2, AHORA).producto_nombre, '');
+});
+
+test('P63: idempotency_key que empieza por "-" -> rechazada antes de buscar', () => {
+  const e = estadoBase();
+  loteConStock(e, 'L-001', 3);
+  // La clave existe como pedido completo, pero igual debe rechazarse por formato.
+  e.pedidos.push({ pedido_id: 'P-0001', estado_pedido: 'NUEVO', estado_pago: 'PENDIENTE', canal: 'WEB', telefono: '3001234567', idempotency_key: '-123456789012345', total_calculado_cop: 5000, reservado_hasta: AHORA + 30 * MIN });
+  const r = Dominio.crearPedido(e, payloadPedido({ idempotency_key: '-123456789012345' }), AHORA);
+  assert.strictEqual(r.ok, false);
+  assert.strictEqual(r.pedido_id, null);
+  assert.strictEqual(r.total_calculado_cop, 0);
+});
+
+test('P64: recuperación parcial de entregar (faltan > 0)', () => {
+  // Base: pedido 3 vasos, 2 entregados (ENTREGA previa), falta 1.
+  function base(estadoPago, estadoPedido, entregadoEn) {
+    const e = estadoBase();
+    loteConStock(e, 'L-001', 5);
+    e.pedidos.push({ pedido_id: 'P-0001', estado_pedido: estadoPedido, estado_pago: estadoPago, metodo_previsto: 'EFECTIVO', canal: 'WEB', telefono: '3001234567', idempotency_key: 'clave-de-prueba-p640', total_calculado_cop: 15000, reservado_hasta: AHORA + 30 * MIN, entregado_en: entregadoEn });
+    e.items.push({ item_id: 'I-0001', pedido_id: 'P-0001', negocio_id: 'arroz-2026', producto_id: 'MEDIANO', cantidad: 3, con_pasas: false, precio_unit_cop: 5000 });
+    e.movimientos.push({ mov_id: 'M-5000', negocio_id: 'arroz-2026', creado_en: AHORA, tipo: 'ENTREGA', referencia_id: 'MEDIANO', lote_id: 'L-001', pedido_id: 'P-0001', cantidad: -2, costo_cop: '', nota: '' });
+    return e;
+  }
+  // Pago no verificado -> rechazado.
+  assert.strictEqual(Dominio.entregar(base('PENDIENTE', 'CONFIRMADO', ''), { pedido_id: 'P-0001' }, AHORA).ok, false);
+  // CANCELADO -> rechazado (aunque hubiera pago).
+  assert.strictEqual(Dominio.entregar(base('VERIFICADO', 'CANCELADO', ''), { pedido_id: 'P-0001' }, AHORA).ok, false);
+  // ENTREGADO sin entregado_en, pago VERIFICADO, saldo vigente suficiente (quedan 3, falta 1) -> ok.
+  const okRes = Dominio.entregar(base('VERIFICADO', 'ENTREGADO', ''), { pedido_id: 'P-0001' }, AHORA);
+  assert.strictEqual(okRes.ok, true);
+  assert.strictEqual(okRes.cambios.insertar.movimientos.reduce((s, m) => s + Math.abs(m.cantidad), 0), 1);
+  // Mismo caso pero sin saldo vigente suficiente -> rechazado por saldo vigente.
+  const eSin = base('VERIFICADO', 'ENTREGADO', '');
+  // Vaciar el lote salvo lo ya entregado: dejar saldo 0 restando el resto.
+  eSin.movimientos.push({ mov_id: 'M-5001', negocio_id: 'arroz-2026', creado_en: AHORA, tipo: 'MERMA', referencia_id: 'MEDIANO', lote_id: 'L-001', pedido_id: '', cantidad: -3, costo_cop: '', nota: '' });
+  assert.strictEqual(Dominio.entregar(eSin, { pedido_id: 'P-0001' }, AHORA).ok, false);
+});
+
+test('P65: fila ENTREGA MEDIANO con cantidad positiva (+2) -> stock inconsistente (sin Math.abs)', () => {
+  const e = estadoBase();
+  loteConStock(e, 'L-001', 5);
+  // ENTREGA corrupta: cantidad positiva.
+  e.movimientos.push({ mov_id: 'M-7000', negocio_id: 'arroz-2026', creado_en: AHORA, tipo: 'ENTREGA', referencia_id: 'MEDIANO', lote_id: 'L-001', pedido_id: 'P-9', cantidad: 2, costo_cop: '', nota: '' });
+  // _validarMovimientosMediano detiene.
+  const chk = Dominio._validarMovimientosMediano(e);
+  assert.strictEqual(chk.ok, false);
+  // Operaciones de §4 se detienen: disponibilidad y crearPedido.
+  const d = Dominio.disponibilidad(e, AHORA);
+  assert.strictEqual(d.acepta_pedidos, false);
+  assert.strictEqual(d.stock_disponible, 0);
+  assert.strictEqual(Dominio.crearPedido(e, payloadPedido({ cantidad: 1 }), AHORA).ok, false);
+});
+
+test('P66: ventaRapida con hora vacía y ahoraMs < inicio_sistema -> rechazada', () => {
+  const e = estadoBase();
+  loteConStock(e, 'L-001', 3);
+  const antesDelInicio = INICIO - H; // ahoraMs anterior al inicio del sistema
+  const r = Dominio.ventaRapida(e, { fila: { tipo: 'MUESTRA', cantidad: 1, nota: '', procesado_en: '', hora: '' }, filaNum: 2 }, antesDelInicio);
+  assert.strictEqual(r.ok, false);
+});
