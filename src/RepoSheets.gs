@@ -367,27 +367,26 @@ function repoInsertarLote_(ss, nombreHoja, filas) {
   if (colClave < 0) throw new Error('No se encontró la columna clave ' + REPO_CLAVE_[nombreHoja] + ' en ' + nombreHoja);
   var columnaClave = hoja.getRange(2, colClave, alto, 1).getValues();
 
-  // Primera fila libre reutilizando columnaClave (sin releer la columna).
+  // Movimientos: una COMPRA escrita a mano (sin mov_id) NO es fila libre.
+  if (nombreHoja === 'Movimientos') {
+    var colTipo = repoColIndice_(encabezados, 'tipo');
+    if (colTipo < 0) throw new Error('No se encontró la columna tipo en Movimientos');
+    var tipos = hoja.getRange(2, colTipo, alto, 1).getValues();
+    for (var t = 0; t < columnaClave.length; t++) {
+      if (String(columnaClave[t][0]).trim() === '' && String(tipos[t][0]).trim() !== '') columnaClave[t][0] = 'OCUPADA';
+    }
+  }
+
+  // Primer bloque contiguo libre del tamaño pedido (salta huecos pequeños).
   var inicio = -1;
+  var libres = 0;
   for (var p = 0; p < columnaClave.length; p++) {
     var vp = columnaClave[p][0];
     if (typeof vp === 'string') vp = vp.trim();
-    if (repoEsVacio_(vp)) { inicio = p + 2; break; }
+    libres = repoEsVacio_(vp) ? libres + 1 : 0;
+    if (libres === filas.length) { inicio = p - filas.length + 3; break; }
   }
-  if (inicio < 0) throw new Error('Sin filas libres en ' + nombreHoja + ' (maxRows=' + hoja.getMaxRows() + ').');
-
-  // Verificar bloque contiguo libre del tamaño necesario.
-  for (var k = 0; k < filas.length; k++) {
-    var idx = (inicio - 2) + k;
-    if (idx >= columnaClave.length) {
-      throw new Error('Sin bloque contiguo libre en ' + nombreHoja + ' (maxRows=' + hoja.getMaxRows() + ').');
-    }
-    var vv = columnaClave[idx][0];
-    if (typeof vv === 'string') vv = vv.trim();
-    if (!repoEsVacio_(vv)) {
-      throw new Error('Sin bloque contiguo libre en ' + nombreHoja + ' (maxRows=' + hoja.getMaxRows() + ').');
-    }
-  }
+  if (inicio < 0) throw new Error('Sin bloque contiguo libre en ' + nombreHoja + ' (maxRows=' + hoja.getMaxRows() + ').');
 
   // Construir la matriz solo en memoria (sin getValues dentro del bucle).
   var matriz = [];
@@ -403,22 +402,34 @@ function repoInsertarLote_(ss, nombreHoja, filas) {
   hoja.getRange(inicio, 1, filas.length, ancho).setValues(matriz);
 }
 
-// Actualiza una fila existente escribiendo SOLO las columnas de `cambios`.
+// Escribe SOLO las columnas de `cambios` (§8). Nunca relee ni reescribe la fila:
+// reescribir texto de cliente ("=..", "-..") lo convierte en fórmula viva.
+// Columnas vecinas van en una sola escritura; el tramo que sella va al final.
 function repoActualizarFilaNum_(ss, nombreHoja, filaNum, cambios) {
   var hoja = repoHoja_(ss, nombreHoja);
   var encabezados = repoEncabezados_(hoja);
-  var ancho = encabezados.length;
-  var rango = hoja.getRange(filaNum, 1, 1, ancho);
-  var fila = rango.getValues()[0];
-  var hayCambios = false;
-  for (var c = 0; c < ancho; c++) {
-    var col = encabezados[c];
-    if (Object.prototype.hasOwnProperty.call(cambios, col)) {
-      fila[c] = repoValorCelda_(nombreHoja, col, cambios[col]);
-      hayCambios = true;
-    }
+  var sellos = { estado_pedido: true, lote_id: true, procesado_en: true };
+  var celdas = [];
+  for (var col in cambios) {
+    if (!Object.prototype.hasOwnProperty.call(cambios, col)) continue;
+    var c = repoColIndice_(encabezados, col);
+    if (c > 0) celdas.push({ c: c, col: col, v: repoValorCelda_(nombreHoja, col, cambios[col]) });
   }
-  if (hayCambios) rango.setValues([fila]);
+  celdas.sort(function (a, b) { return a.c - b.c; });
+  var tramos = [];
+  for (var i = 0; i < celdas.length; i++) {
+    var t = tramos[tramos.length - 1];
+    if (!t || t.ini + t.vals.length !== celdas[i].c) {
+      t = { ini: celdas[i].c, vals: [], sello: 0 };
+      tramos.push(t);
+    }
+    t.vals.push(celdas[i].v);
+    if (sellos[celdas[i].col]) t.sello = 1;
+  }
+  tramos.sort(function (a, b) { return a.sello - b.sello; });
+  for (var k = 0; k < tramos.length; k++) {
+    hoja.getRange(filaNum, tramos[k].ini, 1, tramos[k].vals.length).setValues([tramos[k].vals]);
+  }
 }
 
 // Escribe un mensaje en la columna `mensaje` de una fila concreta.

@@ -7,7 +7,7 @@
 - Sin preventa: sin stock, el pedido queda `EN_ESPERA`.
 - Descuentos y reseñas quedan **fuera de v1**: el total es siempre `cantidad × precio_cop` (un descuento manual descuadraría `Pagos`).
 - Por defecto: máximo 4 vasos, vida útil 48 h y reserva de 30 min; manda lo que diga §2. La reserva es el plazo para confirmar y pagar, no para recoger.
-- Despliegue: Apps Script V8 (`src/appsscript.json`). En el editor web de Apps Script, `src/Dominio.js` se pega como `Dominio.gs`. Paleta y estilo visual pertenecen exclusivamente al Prompt 3 (no inventar colores ni textos fijos en código antes del Prompt 3).
+- Despliegue: Apps Script V8 (`src/appsscript.json`). En el editor web de Apps Script, `src/Dominio.js` se pega como `Dominio.gs`. Paleta y estilo visual pertenecen exclusivamente al Prompt 3 (no inventar colores ni textos fijos en código fuera del Prompt 3).
 
 ## 2. Pestañas y columnas
 - `Config`: clave, valor, descripcion
@@ -29,7 +29,7 @@
   - `Items` debe tener filas de datos vacías (nunca solo la fila 1 de encabezados).
   - En el archivo base las casillas `_check` llegan hasta la fila 200 y cuentan como contenido: **no usar `appendRow` ni `getLastRow`**. Escribir en la primera fila cuya clave esté vacía (`pedido_id`, `lote_id`, `tipo`, `item_id`, `pago_id`, `mov_id`).
   - No mezclar filas con casilla y sin casilla en `Pedidos`, `Lotes` o `Venta_rapida` (si se amplía de 200 a 500, extender las casillas). Los mensajes de falta de espacio reportan `hoja.getMaxRows()`, nunca `200` fijo.
-  - Columnas ID, teléfono, `idempotency_key`, `Config.whatsapp_contacto` y `Config.llave_pago` deben llevar formato de texto plano (`@`) en la hoja.
+  - Columnas ID, `telefono`, `idempotency_key`, `apto_torre`, `cliente_nombre` y `nota_cliente` deben llevar formato de texto plano (`@`) en la hoja. En `Config`, aplicar `@` únicamente a las celdas de valor de `whatsapp_contacto` y `llave_pago` (nunca a toda la columna, para no convertir números como `ml_por_vaso` en texto).
 - Booleanos (`acepta_pedidos`, `pasas_activas`, `Productos.activo`, `Items.con_pasas`): aceptar `TRUE`/`FALSE` booleano o texto, siempre con `_esVerdadero`.
 - **Precio:** sale de `Productos`, fila `MEDIANO`, `precio_cop`; esa fila debe estar `activo`. No existe `precio_cop` en `Config`.
 - **Config:** el dominio lee de `estado.config`: `max_vasos_por_pedido` (si no es válido, 4), `ttl_reserva_min` (si no, 30), `vida_util_horas` (si no, 48; nunca más de 48) y `ml_por_vaso` (obligatorio para envasar).
@@ -171,13 +171,13 @@ Todos, si salen bien, llenan `procesado_en`.
 ## 8. Concurrencia, persistencia segura y reintentos
 - `crearPedido` y `alEditar`: `getScriptLock()`, `tryLock(10000)`, `SpreadsheetApp.flush()` antes de `lock.releaseLock()` en `finally`. Telegram se envía **fuera** del bloqueo.
 - Al marcar `alerta_enviada` fuera del bloqueo, escribir **únicamente esa celda** con `new Date(Date.now())`, verificando que el `pedido_id` de esa fila siga coincidiendo (no usar `repoActualizarFilaNum_` para no pisar cambios concurrentes de `alEditar`). Sin reintento automático sobre pedidos ya completos.
-- Abrir el libro (`SpreadsheetApp.openById`) **una sola vez** por invocación de `crearPedido`, `obtenerDisponibilidad` o `alEditar`.
+- Abrir el libro (`SpreadsheetApp.openById` usando la propiedad `SHEET_ID`) **una sola vez** por invocación de `crearPedido`, `obtenerDisponibilidad` o `alEditar`.
 - **Protocolo físico de 3 pasos (Opción C en `RepoSheets.gs`):** no hay transacciones en Sheets. `repoPlanificarCambios_(cambios)` (función pura) ordena la escritura así:
   1. **Paso 1 (`insertarPedidos`):** escribir filas nuevas en `Pedidos` completas con `idempotency_key`, omitiendo `estado_pedido` y `reservado_hasta`. En canal `WEB` se conserva `estado_pago: 'PENDIENTE'`. En canal `PRESENCIAL` se omiten **además** `estado_pago` y `entregado_en` hasta el paso 3a.
-  2. **Paso 2 (`insertarHijas`):** `Items`, `Pagos`, `Movimientos` y `Lotes` (en ese orden), en **un solo `setValues` por pestaña**. Si no hay bloque contiguo libre, **lanzar error** (prohibido caer a inserción 1×1 y prohibido hacer `getValues` por fila dentro de un bucle).
+  2. **Paso 2 (`insertarHijas`):** `Items`, `Pagos`, `Movimientos` y `Lotes` (en ese orden), en **un solo `setValues` por pestaña**, saltando huecos pequeños para hallar el primer bloque contiguo libre (en `Movimientos`, una fila sin `mov_id` con `tipo` no vacío cuenta como ocupada). Si no hay bloque contiguo libre, **lanzar error** (prohibido caer a inserción 1×1 y prohibido hacer `getValues` por fila dentro de un bucle).
   3. **Paso 3a (`actualizarPedidos`):** cerrar las columnas omitidas del paso 1 (usando el `filaNum` ya conocido, fusionando si `Dominio` también actualiza ese `pedido_id`) y aplicar actualizaciones de pedidos existentes.
   4. **Paso 3b (`actualizarOtras`):** aplicar actualizaciones de otras pestañas y **siempre al final `Venta_rapida`** (`hora`, `total_cop`, `procesado_en`).
-- `repoActualizarFilaNum_` escribe únicamente las columnas presentes en `cambios`, sin reescribir la fila entera. `repoFilaDePedido_('')` (o solo espacios) devuelve `-1` de inmediato.
+- `repoActualizarFilaNum_` escribe únicamente las columnas presentes en `cambios` (sin releer ni reescribir la fila entera, para no activar fórmulas desde texto del cliente); agrupa columnas vecinas y escribe al final el tramo que contenga columnas de sellado (`estado_pedido`, `lote_id`, `procesado_en`). `repoFilaDePedido_('')` (o solo espacios) devuelve `-1` de inmediato.
 - Un pedido con `estado_pedido` vacío está incompleto: no aparta ni cuenta como activo. Un reintento con la misma clave lo completa con el mismo `pedido_id`, sin repetir filas ya escritas.
 - Pedido incompleto: `confirmar`, `verificado`, `entregar` y `devuelto` lo rechazan; `cancelar` sí lo permite (también para `PRESENCIAL` incompleto, ya que no tiene `estado_pago = 'VERIFICADO'` ni fila en `Pagos`). `confirmar`, `verificado` y `entregar` también rechazan un pedido sin `Items`.
 - Pedido `WEB` incompleto reintentado (mismo `pedido_id`): si ya tiene `Items`, mandan ellos y no se agrega ninguno; total y resumen salen de ellos y el stock se reevalúa. Si no tiene, el payload pasa todas las validaciones de §5 como si fuera nuevo.
@@ -195,7 +195,7 @@ Todos, si salen bien, llenan `procesado_en`.
 Nombre, teléfono y apartamento se borran el 15 de enero de 2027, también en las copias. En el navegador del cliente (Prompt 3), un envío pendiente se descarta a las 6 h y un recibo sin datos personales a las 48 h.
 
 ## 10. Pruebas de aceptación
-`[D]`: `node --test tests/dominio.test.js`. `[R]`: `node --test tests/repo.test.js` (Node `vm`, sin `npm`). `[H]`: hoja `PRUEBAS` o desplegado. `[F]`: **Prompt 3 (por crear; NO crear en Prompt 2.5)**.
+`[D]`: `node --test tests/dominio.test.js`. `[R]`: `node --test tests/repo.test.js` y `tests/regresion_repo.test.js` (Node `vm`, sin `npm`). `[H]`: hoja `PRUEBAS` o desplegado. `[F]`: **Prompt 3 (por crear; NO crear en Prompt 2.5)**.
 
 ### 10.1 Pruebas `[D]` — `tests/dominio.test.js`
 **Existentes v6 (`P1–P49`):**
@@ -263,7 +263,7 @@ Nombre, teléfono y apartamento se borran el 15 de enero de 2027, también en la
 - `P60`: `verificado` se detiene si otro pedido apartado tiene Item corrupto (no promueve a `CONFIRMADO`).
 - `P61`: `pedido_id` y `Pagos.estado` con espacios → apartan, no duplican Items/pago/devolución y bloquean `cancelar`.
 
-**Nuevas en Prompt 2.5 (`P62–P66`):**
+**Nuevas en Prompt 2.5 y cierre de backend (`P62–P67`):**
 
 | # | Tipo | Situación → resultado |
 |---|---|---|
@@ -272,8 +272,9 @@ Nombre, teléfono y apartamento se borran el 15 de enero de 2027, también en la
 | P64 | D | Recuperación parcial de `entregar` (`faltan > 0`): rechazada si `estado_pago !== 'VERIFICADO'` o `estado_pedido === 'CANCELADO'`; si `estado_pedido === 'ENTREGADO'` sin `entregado_en` y pago `VERIFICADO`, valida `saldo vigente ≥ faltan` |
 | P65 | D | Fila `ENTREGA` `MEDIANO` corrupta con `cantidad` positiva (`+2`) → detiene operación como stock inconsistente (no aplica `Math.abs`) |
 | P66 | D | `ventaRapida` con `hora` vacía y `ahoraMs < inicio_sistema` → rechazada |
+| P67 | D | `VENTA` sobre un pedido presencial `CANCELADO` → rechazada, sin cambios ni `procesado_en` |
 
-### 10.2 Pruebas `[R]` — `tests/repo.test.js` (nuevas en Prompt 2.5, Node `vm`)
+### 10.2 Pruebas `[R]` — `tests/repo.test.js` y `tests/regresion_repo.test.js` (Node `vm`)
 | # | Tipo | Situación → resultado |
 |---|---|---|
 | R1 | R | `repoPlanificarCambios_` `WEB` nuevo: paso 1 omite `estado_pedido` y `reservado_hasta` (conserva `estado_pago: 'PENDIENTE'`); paso 2 `Items`; paso 3a cierra `estado_pedido` y `reservado_hasta` |
@@ -287,13 +288,22 @@ Nombre, teléfono y apartamento se borran el 15 de enero de 2027, también en la
 | R9 | R | `alEditar` con `e.range` sin `getSheet` sale antes del lock; rango multicelda desmarca solo `_check` y escribe `'Edita una casilla a la vez.'` sin llamar `Dominio`; `pedido_id` vacío en `Pedidos` desmarca y no lee las 7 pestañas |
 | R10 | R | `codeAlEditarVentaRapida_` revisa `procesado_en` antes que todo; si `hora` está vacía, persiste `hora` en segundos enteros + `flush()` antes de `Dominio.ventaRapida` sin pisar `hora` existente; `codeMermaLoteFechaDudosa_` corre tras `procesado_en` y clave existente |
 | R11 | R | `openById` se invoca una sola vez por ejecución en `crearPedido`; `src/Code.gs` expone exactamente 4 funciones sin `_` (`doGet`, `obtenerDisponibilidad`, `crearPedido`, `alEditar`) |
+| R12 | R | `VENTA` sobre presencial `CANCELADO` → desmarca, no sella `total_cop` ni `procesado_en`, mensaje con el motivo |
 
-### 10.3 Pruebas `[H]` — Hoja `PRUEBAS` y despliegue real (lunes 28)
+**Regresiones de `RepoSheets.gs` (`tests/regresion_repo.test.js`):**
+
+| # | Tipo | Situación → resultado |
+|---|---|---|
+| G1 | R | Actualizar un pedido no reescribe las celdas de texto del cliente |
+| G2 | R | Un hueco de una fila no bloquea una inserción de dos |
+| G3 | R | Una `COMPRA` sin `mov_id` no se sobrescribe |
+
+### 10.3 Pruebas `[H]` — Hoja `PRUEBAS` y despliegue real
 Además de `P3`, `P8`, `P14`, `P16`, `P18` y `P22` de §10.1:
 
 | # | Tipo | Situación → resultado |
 |---|---|---|
-| H1 | H | `Items` con filas de datos vacías (`2–200` o `2–500`), formato `@` en columnas ID/teléfono/llave/whatsapp, `nombre_venta` real y `ml_por_vaso` del lote 1 |
+| H1 | H | `Items` con filas de datos vacías (`2–200` o `2–500`), formato `@` en columnas ID, `telefono`, `idempotency_key`, `apto_torre`, `cliente_nombre`, `nota_cliente` y solo en las celdas de valor de `Config.whatsapp_contacto` y `Config.llave_pago`, `nombre_venta` real y `ml_por_vaso` del lote 1 |
 | H2 | H | Flujo `WEB` feliz: `estado_pedido=NUEVO`, `estado_pago=PENDIENTE`, `reservado_hasta` en hora de Bogotá, Telegram con `metodo_previsto` y `nota_cliente`, `alerta_enviada` con fecha/hora real (no `TRUE`) |
 | H3 | H | Ciclo `Pedidos` (`confirmar` → `verificado` → `entregar`) y error visible (`cancelar` sobre `ENTREGADO` se desmarca y deja mensaje) |
 | H4 | H | Pegar `TRUE` en rango multicelda `A2:B3` de `Pedidos` → desmarca solo `_check` y avisa `'Edita una casilla a la vez.'`; casilla en fila sin `pedido_id` se desmarca rápido |
@@ -315,4 +325,4 @@ Además de `P3`, `P8`, `P14`, `P16`, `P18` y `P22` de §10.1:
 | F10 | F | Hora formateada en `America/Bogota` (`es-CO`, `hour12: true`); Copiar llave con respaldo si falla `clipboard` |
 | F11 | H/F | Desplegado en celular real (incógnito sin sesión Google): timeout/modo avión conserva clave, botón WhatsApp funciona y contraste legible al sol |
 
-**Publicar** solo si todo pasa. Límite: 29 de diciembre de 2026.
+**Publicar** solo si todo pasa. Corte técnico: 30 de diciembre de 2026, 3:00 p. m.
