@@ -23,7 +23,7 @@ function crearHojaMock(nombre, encabezados, maxRows) {
   for (let r = 1; r < maxRows; r++) {
     filas.push(encabezados.map(() => ''));
   }
-  const stats = { setValuesCalls: 0, getValuesCalls: 0 };
+  const stats = { setValuesCalls: 0, getValuesCalls: 0, colReadCalls: 0 };
 
   function rango(r1, c1, nFilas, nCols) {
     return {
@@ -33,6 +33,8 @@ function crearHojaMock(nombre, encabezados, maxRows) {
       getNumColumns: () => nCols,
       getValues() {
         stats.getValuesCalls++;
+        // Lectura de una columna completa (una sola col, varias filas de datos).
+        if (nCols === 1 && nFilas > 1) stats.colReadCalls++;
         const out = [];
         for (let r = 0; r < nFilas; r++) {
           const row = [];
@@ -111,13 +113,14 @@ function cargarContexto(opciones) {
     fetchRespuestas: opciones.fetchRespuestas || [],
     fetchLlamadas: [],
     lockActivo: false, // espía: ¿el lock está tomado en el instante de cada efecto?
+    flushCalls: 0,
     errores: [],
     htmlCreado: null,
   };
 
   const SpreadsheetApp = {
     openById(id) { estadoGlobal.openByIdCalls++; return estadoGlobal.ssActual; },
-    flush() {},
+    flush() { estadoGlobal.flushCalls++; },
   };
   const LockService = {
     getScriptLock() {
@@ -194,6 +197,19 @@ function sembrarProductoMediano(ss) {
 function sembrarLoteConStock(ss, loteId, vasos, filaLote, filaMov) {
   ss._hojas.Lotes._ponerFila(filaLote, { lote_id: loteId, negocio_id: 'arroz-2026', cocinado_en: new Date(Date.now() - 3600000), vence_en: new Date(Date.now() + 24 * 3600000), volumen_neto_ml: vasos * 300, vasos_a_envasar: vasos, costo_total_lote_cop: 1000 });
   ss._hojas.Movimientos._ponerFila(filaMov, { mov_id: 'M-0001', negocio_id: 'arroz-2026', creado_en: new Date(Date.now() - 3600000), tipo: 'ENVASADO', referencia_id: 'MEDIANO', lote_id: loteId, pedido_id: '', cantidad: vasos, costo_cop: '', nota: '' });
+}
+
+// Cuenta filas de Movimientos con mov_id no vacío (tras trim).
+function contarMovimientos_(ss) {
+  const h = ss._hojas.Movimientos;
+  const c = h._encabezados.indexOf('mov_id');
+  let n = 0;
+  for (let f = 1; f < h._filas.length; f++) {
+    let v = h._filas[f][c];
+    if (typeof v === 'string') v = v.trim();
+    if (v !== '' && v !== null && v !== undefined) n++;
+  }
+  return n;
 }
 
 const CLAVE_OK = 'clave-de-prueba-0001';
@@ -347,6 +363,8 @@ test('R5: repoInsertarLote_ usa un solo setValues por pestaña y lanza error sin
   ];
   ctx.repoInsertarLote_(ss, 'Items', items);
   assert.equal(ss._hojas.Items._stats.setValuesCalls, 1, 'un solo setValues');
+  // Una sola lectura de la columna clave (no doble lectura).
+  assert.equal(ss._hojas.Items._stats.colReadCalls, 1, 'una sola lectura de la columna clave');
   assert.equal(ss._hojas.Items._celda('item_id', 2), 'I-0001');
   assert.equal(ss._hojas.Items._celda('item_id', 3), 'I-0002');
 
@@ -355,6 +373,11 @@ test('R5: repoInsertarLote_ usa un solo setValues por pestaña y lanza error sin
   const ss2 = crearSSMock(3); // filas de datos 2 y 3
   ss2._hojas.Items._ponerFila(2, { item_id: 'I-9999' }); // ocupa fila 2
   assert.throws(() => ctx.repoInsertarLote_(ss2, 'Items', items), /bloque contiguo|maxRows/);
+
+  // Falta la columna clave: debe lanzar error (sin leer la columna inexistente).
+  const hojaSinClave = crearHojaMock('Items', ['pedido_id', 'producto_id', 'cantidad'], 10);
+  const ss3 = { _hojas: { Items: hojaSinClave }, getSheetByName: (n) => (n === 'Items' ? hojaSinClave : null) };
+  assert.throws(() => ctx.repoInsertarLote_(ss3, 'Items', items), /columna clave/i);
 });
 
 // --------------------------------------------------------------------------
@@ -423,6 +446,8 @@ test('R7: crearPedido lanza saneado ante !tryLock; alEditar no propaga, loguea, 
   assert.equal(hojaP._celda('confirmar_check', 2), false, 'confirmar_check desmarcada tras fallo');
   const msg = hojaP._celda('mensaje', 2);
   assert.ok(typeof msg === 'string' && msg.trim() !== '', 'mensaje no quedó vacío');
+  // El aviso en celda no filtra detalles internos de infraestructura (SHEET_ID).
+  assert.ok(!/SHEET_ID/.test(msg), 'mensaje en celda no filtra SHEET_ID');
 });
 
 // --------------------------------------------------------------------------
@@ -464,6 +489,22 @@ test('R8: crearPedido envía Telegram con fila saneada, valida ok:true, marca al
   const resC = cCompleto.ctx.crearPedido(payloadWeb({ cantidad: 2 }));
   assert.equal(resC.ok, true);
   assert.equal(cCompleto.estado.fetchLlamadas.length, 0, 'pedido WEB ya completo no reenvía Telegram');
+  // Es el recibo del mismo pedido, con mensaje, y alerta_enviada sigue vacía.
+  assert.equal(resC.pedido_id, 'P-0001', 'recibo del mismo pedido_id');
+  assert.ok(typeof resC.mensaje === 'string' && resC.mensaje.trim() !== '', 'recibo trae mensaje');
+  assert.equal(ssC._hojas.Pedidos._celda('alerta_enviada', 2), '', 'alerta_enviada sigue vacía');
+
+  // (1-inverso) WEB INCOMPLETO con alerta_enviada YA LLENA -> no reenvía Telegram.
+  const cLlena = cargarContexto({ fetchRespuestas: [{ code: 200, body: '{"ok":true}' }] });
+  const ssL = cLlena.estado.ssActual;
+  sembrarConfig(ssL, { acepta_pedidos: true, pasas_activas: true, max_vasos_por_pedido: 4, ttl_reserva_min: 30, inicio_sistema: new Date(Date.now() - 86400000) });
+  sembrarProductoMediano(ssL);
+  sembrarLoteConStock(ssL, 'L-001', 5, 2, 2);
+  ssL._hojas.Pedidos._ponerFila(2, { pedido_id: 'P-0001', canal: 'WEB', estado_pedido: '', estado_pago: 'PENDIENTE', telefono: '3001234567', idempotency_key: CLAVE_OK, total_calculado_cop: '', resumen: '', alerta_enviada: new Date(Date.now() - 1000) });
+  ssL._hojas.Items._ponerFila(2, { item_id: 'I-0001', pedido_id: 'P-0001', producto_id: 'MEDIANO', cantidad: 2, con_pasas: false, precio_unit_cop: 5000 });
+  const resL = cLlena.ctx.crearPedido(payloadWeb({ cantidad: 2 }));
+  assert.equal(resL.ok, true);
+  assert.equal(cLlena.estado.fetchLlamadas.length, 0, 'WEB incompleto con alerta ya llena no reenvía');
 
   // (2) Completar un pedido WEB INCOMPLETO con alerta_enviada vacía -> envía y marca.
   const cInc = cargarContexto({ fetchRespuestas: [{ code: 200, body: '{"ok":true}' }] });
@@ -496,6 +537,9 @@ test('R8: crearPedido envía Telegram con fila saneada, valida ok:true, marca al
     let rf;
     assert.doesNotThrow(() => { rf = cf.ctx.crearPedido(payloadWeb({ cantidad: 2 })); }, 'fallo Telegram no lanza');
     assert.equal(rf.ok, true, 'pedido ok pese a fallo Telegram');
+    // El intento de Telegram sí ocurrió (una vez) y el fallo quedó registrado.
+    assert.equal(cf.estado.fetchLlamadas.length, 1, 'se intentó enviar Telegram una vez');
+    assert.ok(cf.estado.errores.length > 0, 'fallo de Telegram registrado en console.error');
     const ff = cf.ctx.repoFilaDePedido_(ssf, rf.pedido_id);
     assert.ok(!(ssf._hojas.Pedidos._celda('alerta_enviada', ff) instanceof Date), 'no marca alerta ante fallo Telegram');
   }
@@ -508,6 +552,8 @@ test('R8: crearPedido envía Telegram con fila saneada, valida ok:true, marca al
   sembrarLoteConStock(ss2, 'L-001', 5, 2, 2);
   const res2 = c2.ctx.crearPedido(payloadWeb({ cantidad: 2 }));
   assert.equal(res2.ok, true, 'pedido ok aunque Telegram ok:false');
+  assert.equal(c2.estado.fetchLlamadas.length, 1, 'ok:false también intenta una vez');
+  assert.ok(c2.estado.errores.length > 0, 'ok:false registra en console.error');
   const fila2 = c2.ctx.repoFilaDePedido_(ss2, res2.pedido_id);
   assert.ok(!(ss2._hojas.Pedidos._celda('alerta_enviada', fila2) instanceof Date), 'no marca alerta si Telegram falla');
 });
@@ -584,11 +630,21 @@ test('R10: Venta_rapida revisa procesado_en primero; persiste hora en segundos +
   sembrarLoteConStock(ss2, 'L-001', 5, 2, 2);
   const vr2 = ss2._hojas.Venta_rapida;
   vr2._ponerFila(2, { tipo: 'MUESTRA', cantidad: 1, procesado_en: '', hora: '' });
+  // Espía de orden: registrar flushCalls en el instante de llamar a Dominio.ventaRapida.
+  let flushAlEntrarDominio = -1;
+  const origVR = c2.ctx.Dominio.ventaRapida;
+  c2.ctx.Dominio.ventaRapida = function () {
+    if (flushAlEntrarDominio < 0) flushAlEntrarDominio = c2.estado.flushCalls;
+    return origVR.apply(this, arguments);
+  };
   const r2 = vr2.getRange(2, colListo, 1, 1); r2.setValue(true);
   c2.ctx.alEditar({ range: Object.assign(r2, { getSheet: () => vr2 }) });
+  c2.ctx.Dominio.ventaRapida = origVR;
   const horaCelda = vr2._celda('hora', 2);
   assert.ok(horaCelda instanceof Date, 'hora persistida como Date');
   assert.equal(horaCelda.getTime() % 1000, 0, 'hora truncada a segundos enteros');
+  // flush() se llamó al menos una vez ANTES de entrar a Dominio.ventaRapida.
+  assert.ok(flushAlEntrarDominio >= 1, 'flush() ocurrió antes de Dominio.ventaRapida');
 
   // hora existente (aunque inválida): no se pisa. Fecha anterior a inicio -> rechazo.
   const c3 = cargarContexto();
@@ -634,11 +690,14 @@ test('R10b-vía-alEditar: MERMA con vence_en vacío desmarca y avisa; con clave 
   // hora ya presente (válida, >= inicio) para que la clave sea estable.
   const horaFila = new Date(Math.floor(Date.now() / 1000) * 1000);
   vr1._ponerFila(2, { tipo: 'MERMA', cantidad: 2, nota: 'daño', procesado_en: '', hora: horaFila });
+  const movsAntes1 = contarMovimientos_(ss1);
   const rr1 = vr1.getRange(2, colListo, 1, 1); rr1.setValue(true);
   c1.ctx.alEditar({ range: Object.assign(rr1, { getSheet: () => vr1 }) });
   assert.ok(/vence_en/.test(String(vr1._celda('mensaje', 2))), 'avisa sobre vence_en');
   assert.equal(vr1._celda('listo_check', 2), false, 'desmarca listo_check');
   assert.equal(vr1._celda('procesado_en', 2), '', 'no sella procesado_en');
+  // Movimientos NO gana filas cuando la guarda bloquea.
+  assert.equal(contarMovimientos_(ss1), movsAntes1, 'MERMA bloqueada no escribe Movimientos');
 
   // Caso 2: ya existe el movimiento MERMA con la clave VR-2-<seg> -> la guarda
   // NO bloquea (aunque haya vence_en vacío) y sí sella procesado_en.
@@ -658,6 +717,30 @@ test('R10b-vía-alEditar: MERMA con vence_en vacío desmarca y avisa; con clave 
   c2.ctx.alEditar({ range: Object.assign(rr2, { getSheet: () => vr2 }) });
   assert.ok(vr2._celda('procesado_en', 2) instanceof Date, 'sella procesado_en (clave ya existente, guarda no bloquea)');
   assert.equal(vr2._celda('listo_check', 2), true, 'listo_check queda marcada');
+
+  // Caso 3: ambos fallan (ENTREGA MEDIANO +2 inconsistente §4 Y lote con vence_en
+  // vacío con saldo). _validarMovimientosMediano gana precedencia: el mensaje es
+  // el de movimiento inconsistente, no el de vence_en.
+  const c3 = cargarContexto();
+  const ss3 = c3.estado.ssActual;
+  sembrarConfig(ss3, { inicio_sistema: new Date(Date.now() - 86400000) });
+  sembrarProductoMediano(ss3);
+  ss3._hojas.Lotes._ponerFila(2, { lote_id: 'L-001', negocio_id: 'arroz-2026', cocinado_en: new Date(Date.now() - 3600000), vence_en: '', volumen_neto_ml: 900, vasos_a_envasar: 3, costo_total_lote_cop: 1000 });
+  ss3._hojas.Movimientos._ponerFila(2, { mov_id: 'M-0001', negocio_id: 'arroz-2026', creado_en: new Date(Date.now() - 3600000), tipo: 'ENVASADO', referencia_id: 'MEDIANO', lote_id: 'L-001', pedido_id: '', cantidad: 3, costo_cop: '', nota: '' });
+  // ENTREGA MEDIANO con cantidad positiva: stock inconsistente (§4).
+  ss3._hojas.Movimientos._ponerFila(3, { mov_id: 'M-0002', negocio_id: 'arroz-2026', creado_en: new Date(Date.now() - 1800000), tipo: 'ENTREGA', referencia_id: 'MEDIANO', lote_id: 'L-001', pedido_id: 'P-9', cantidad: 2, costo_cop: '', nota: '' });
+  const vr3 = ss3._hojas.Venta_rapida;
+  const horaFila3 = new Date(Math.floor(Date.now() / 1000) * 1000);
+  vr3._ponerFila(2, { tipo: 'MERMA', cantidad: 1, nota: 'daño', procesado_en: '', hora: horaFila3 });
+  const movsAntes3 = contarMovimientos_(ss3);
+  const rr3 = vr3.getRange(2, colListo, 1, 1); rr3.setValue(true);
+  c3.ctx.alEditar({ range: Object.assign(rr3, { getSheet: () => vr3 }) });
+  const msg3 = String(vr3._celda('mensaje', 2));
+  assert.ok(/ENTREGA|inconsistente|cantidad/i.test(msg3), 'mensaje de movimiento inconsistente (§4)');
+  assert.ok(!/vence_en/.test(msg3), 'no muestra el aviso de vence_en (precedencia de §4)');
+  assert.equal(vr3._celda('listo_check', 2), false, 'desmarca listo_check');
+  assert.equal(vr3._celda('procesado_en', 2), '', 'no sella procesado_en');
+  assert.equal(contarMovimientos_(ss3), movsAntes3, 'no escribe Movimientos');
 });
 
 // --------------------------------------------------------------------------
@@ -702,4 +785,36 @@ test('R11: openById una sola vez en crearPedido; superficies públicas correctas
   assert.equal(/(^|[^.\w])export\s/.test(domSinModuleExports), false, 'sin export');
   assert.equal(/(^|[^A-Za-z0-9_])#[A-Za-z]/.test(dom), false, 'sin campos #');
   assert.equal(/new Date\(\s*\)/.test(dom), false, 'sin new Date() sin args');
+});
+
+// --------------------------------------------------------------------------
+// R12: alEditar sobre VENTA cuya clave corresponde a un presencial CANCELADO
+// --------------------------------------------------------------------------
+
+test('R12: VENTA sobre presencial CANCELADO -> desmarca, no sella total_cop ni procesado_en, mensaje con el motivo', () => {
+  const colListo = ESQUEMA.Venta_rapida.indexOf('listo_check') + 1;
+  const c = cargarContexto();
+  const ss = c.estado.ssActual;
+  sembrarConfig(ss, { inicio_sistema: new Date(Date.now() - 86400000) });
+  sembrarProductoMediano(ss);
+  sembrarLoteConStock(ss, 'L-001', 5, 2, 2);
+
+  const horaFila = new Date(Math.floor(Date.now() / 1000) * 1000);
+  const claveVR = 'VR-2-' + Math.floor(horaFila.getTime() / 1000);
+  // Pedido presencial CANCELADO con esa clave (p.ej. cancelado tras un corte).
+  ss._hojas.Pedidos._ponerFila(2, {
+    pedido_id: 'P-0001', canal: 'PRESENCIAL', estado_pedido: 'CANCELADO', estado_pago: 'DEVUELTO',
+    metodo_previsto: 'EFECTIVO', idempotency_key: claveVR, total_calculado_cop: 10000,
+    resumen: '2 MEDIANO (sin pasas)', entregado_en: '',
+  });
+
+  const vr = ss._hojas.Venta_rapida;
+  vr._ponerFila(2, { tipo: 'VENTA', cantidad: 2, medio_pago: 'EFECTIVO', total_cop: '', procesado_en: '', hora: horaFila });
+  const rr = vr.getRange(2, colListo, 1, 1); rr.setValue(true);
+  c.ctx.alEditar({ range: Object.assign(rr, { getSheet: () => vr }) });
+
+  assert.equal(vr._celda('listo_check', 2), false, 'desmarca listo_check');
+  assert.equal(vr._celda('procesado_en', 2), '', 'no sella procesado_en');
+  assert.equal(vr._celda('total_cop', 2), '', 'no sella total_cop');
+  assert.ok(/cancel/i.test(String(vr._celda('mensaje', 2))), 'mensaje menciona la cancelación');
 });

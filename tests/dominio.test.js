@@ -1270,19 +1270,34 @@ test('P66: ventaRapida con hora vacía y ahoraMs < inicio_sistema -> rechazada',
 });
 
 test('P67: VENTA sobre presencial CANCELADO -> ok:false, sin sellar total_cop ni procesado_en', () => {
-  const e = estadoBase();
-  loteConStock(e, 'L-001', 5);
   const hora = AHORA;
   const claveVR = 'VR-2-' + Math.floor(hora / 1000);
-  // Pedido presencial ya cancelado con esa clave.
-  e.pedidos.push({
-    pedido_id: 'P-0001', estado_pedido: 'CANCELADO', estado_pago: 'DEVUELTO',
+
+  // Caso A: presencial cancelado tras corte en paso 1 (estado_pago: '').
+  const eA = estadoBase();
+  loteConStock(eA, 'L-001', 5);
+  eA.pedidos.push({
+    pedido_id: 'P-0001', estado_pedido: 'CANCELADO', estado_pago: '',
     metodo_previsto: 'EFECTIVO', canal: 'PRESENCIAL', idempotency_key: claveVR,
     total_calculado_cop: 10000, resumen: '2 MEDIANO (sin pasas)', entregado_en: '',
   });
-  const r = Dominio.ventaRapida(e, { fila: { tipo: 'VENTA', cantidad: 2, medio_pago: 'EFECTIVO', procesado_en: '', hora: hora }, filaNum: 2 }, hora);
-  assert.strictEqual(r.ok, false);
-  // No describe cambios: ni insertar ni actualizar (no sella total_cop ni procesado_en).
-  assert.deepStrictEqual(r.cambios.insertar, {});
-  assert.deepStrictEqual(r.cambios.actualizar, []);
+  const rA = Dominio.ventaRapida(eA, { fila: { tipo: 'VENTA', cantidad: 2, medio_pago: 'EFECTIVO', procesado_en: '', hora: hora }, filaNum: 2 }, hora);
+  assert.strictEqual(rA.ok, false);
+  assert.deepStrictEqual(rA.cambios.insertar, {});
+  assert.deepStrictEqual(rA.cambios.actualizar, []);
+  assert.match(rA.mensaje, /cancel/i);
+
+  // Caso B: estado_pedido con espacios ' CANCELADO ' (tras _norm sigue siendo CANCELADO).
+  const eB = estadoBase();
+  loteConStock(eB, 'L-001', 5);
+  eB.pedidos.push({
+    pedido_id: 'P-0001', estado_pedido: ' CANCELADO ', estado_pago: 'DEVUELTO',
+    metodo_previsto: 'EFECTIVO', canal: 'PRESENCIAL', idempotency_key: claveVR,
+    total_calculado_cop: 10000, resumen: '2 MEDIANO (sin pasas)', entregado_en: '',
+  });
+  const rB = Dominio.ventaRapida(eB, { fila: { tipo: 'VENTA', cantidad: 2, medio_pago: 'EFECTIVO', procesado_en: '', hora: hora }, filaNum: 2 }, hora);
+  assert.strictEqual(rB.ok, false);
+  assert.deepStrictEqual(rB.cambios.insertar, {});
+  assert.deepStrictEqual(rB.cambios.actualizar, []);
+  assert.match(rB.mensaje, /cancel/i);
 });
