@@ -139,8 +139,12 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
   </section>
 
   <section id="cerrado" class="caja caja-aviso" role="status" hidden>
-    <p class="fuerte">Por ahora no estamos recibiendo pedidos</p>
+    <p id="cerrado-titulo" class="fuerte">Por ahora no estamos recibiendo pedidos</p>
     <p id="proxima-tanda" hidden></p>
+    <p id="cerrado-ayuda"></p>
+    <button type="button" id="cerrado-revisar" class="boton boton-secundario">Revisar de nuevo</button>
+    <p id="cerrado-hora" class="secundario" hidden></p>
+    <p id="cerrado-invitacion" hidden></p>
     <div id="cerrado-wa"></div>
   </section>
 
@@ -164,6 +168,7 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
       <button type="button" id="llave-reintentar" class="boton boton-secundario" hidden>Reintentar</button>
     </div>
     <div id="recibo-estado" class="caja caja-aviso" role="status"></div>
+    <p id="recibo-entrega" hidden></p>
     <div id="recibo-wa"></div>
     <button type="button" id="otro-pedido" class="boton boton-secundario" aria-expanded="false" aria-controls="otro-confirmar">Hacer otro pedido</button>
     <div id="otro-confirmar" class="caja caja-aviso" hidden>
@@ -192,12 +197,13 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
       </div>
 
       <div id="campo-pasas" class="campo" hidden>
-        <span class="etiqueta" id="pasas-etiqueta">Vasos con pasas</span>
-        <div class="contador" role="group" aria-labelledby="pasas-etiqueta">
+        <span class="etiqueta" id="pasas-etiqueta">De esos vasos, ¿cuántos llevan pasas?</span>
+        <div class="contador" role="group" aria-labelledby="pasas-etiqueta" aria-describedby="ayuda-pasas">
           <button type="button" id="pasas-menos" class="boton-contador" aria-label="Quitar pasas a un vaso">−</button>
           <output id="pasas" aria-live="polite">0</output>
           <button type="button" id="pasas-mas" class="boton-contador" aria-label="Agregar pasas a un vaso">+</button>
         </div>
+        <p id="ayuda-pasas" class="ayuda"></p>
         <p id="error-cantidad_con_pasas" class="error-campo" hidden></p>
       </div>
 
@@ -210,8 +216,8 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
       <div class="campo">
         <label for="telefono">Celular</label>
         <input id="telefono" name="telefono" type="tel" inputmode="tel" autocomplete="tel-national" aria-describedby="ayuda-telefono error-telefono">
-        <p id="ayuda-telefono" class="ayuda">10 dígitos, empieza por 3</p>
-        <p id="error-telefono" class="error-campo" hidden></p>
+        <p id="ayuda-telefono" class="ayuda">10 dígitos, empieza por 3. Puedes pegarlo con espacios o +57.</p>
+        <p id="error-telefono" class="error-campo" aria-live="polite" hidden></p>
       </div>
 
       <fieldset class="campo">
@@ -229,7 +235,24 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
           <select id="punto" aria-describedby="error-apto_torre"><option value="">Elige un punto</option></select>
         </div>
         <p id="error-apto_torre" class="error-campo" hidden></p>
+        <div id="campo-lugar-otro" class="subcampo" hidden>
+          <label for="lugar-otro">¿Cuál lugar?</label>
+          <input id="lugar-otro" name="lugar_otro" type="text" autocomplete="off" aria-describedby="ayuda-lugar-otro error-lugar_otro">
+          <p id="ayuda-lugar-otro" class="ayuda">Solo dentro del conjunto.</p>
+          <p id="error-lugar_otro" class="error-campo" hidden></p>
+        </div>
       </fieldset>
+
+      <div id="campo-hora" class="campo" hidden>
+        <label for="hora">Hora aproximada (opcional)</label>
+        <select id="hora" name="hora_opcion" aria-describedby="aviso-hora"><option value="">Sin preferencia (coordinamos contigo)</option></select>
+        <div id="campo-hora-otra" class="subcampo" hidden>
+          <label for="hora-otra">Escribe la hora</label>
+          <input id="hora-otra" name="hora_otra" type="text" autocomplete="off" placeholder="Ej.: hoy 6:30 p. m." aria-describedby="error-hora_otra">
+          <p id="error-hora_otra" class="error-campo" hidden></p>
+        </div>
+        <p id="aviso-hora" class="ayuda" hidden></p>
+      </div>
 
       <fieldset class="campo">
         <legend>Pago</legend>
@@ -240,7 +263,8 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
 
       <div class="campo">
         <label for="nota">Nota (opcional)</label>
-        <textarea id="nota" name="nota_cliente" rows="3" aria-describedby="error-nota_cliente"></textarea>
+        <textarea id="nota" name="nota_cliente" rows="3" aria-describedby="ayuda-nota error-nota_cliente"></textarea>
+        <p id="ayuda-nota" class="ayuda" hidden></p>
         <p id="error-nota_cliente" class="error-campo" hidden></p>
       </div>
     </fieldset>
@@ -277,6 +301,12 @@ const Interfaz = (function () {
   var RE_CLAVE = /^[A-Za-z0-9][A-Za-z0-9-]{15,63}$/;
   var RE_ISO = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(Z|[+-]\d{2}:\d{2})$/;
 
+  // "Otro lugar" solo aparece si viene en puntos_encuentro; el texto escrito va a la nota.
+  const PUNTO_OTRO = 'Otro lugar';
+  const HORAS = ['Mañana (8 a. m. a 12 m.)', 'Mediodía (12 m. a 2 p. m.)', 'Tarde (2 a 6 p. m.)', 'Noche (6 a 8 p. m.)'];
+  const HORA_OTRA = '__OTRA__';
+  var CAMPOS_EXTRAS = ['lugar_otro', 'hora_opcion', 'hora_otra'];
+
   var TEXTOS = {
     cerrado: 'Por ahora no estamos recibiendo pedidos',
     sinStock: 'No hay vasos disponibles ahora. No se aparta vaso ni se paga todavía.',
@@ -301,7 +331,18 @@ const Interfaz = (function () {
     copiado: 'Llave copiada',
     copiarManual: 'Mantén presionada la llave para copiarla',
     esperaInfo: 'Espera a que cargue la información.',
-    elegirPunto: 'Elige un punto'
+    elegirPunto: 'Elige un punto',
+    pasasNoSuman: 'Las pasas no suman vasos ni cuestan extra.',
+    telefonoVacio: 'Escribe tu celular de 10 dígitos (empieza por 3).',
+    waCerrado: 'Hola, quiero saber cuándo habrá arroz con leche.',
+    cerradoAyuda: 'Vuelve a abrir esta página o toca "Revisar de nuevo".',
+    cerradoInvitacion: '¿Dudas o quieres saber cuándo hay más? Escríbenos.',
+    revisar: 'Revisar de nuevo',
+    revisando: 'Revisando…',
+    ultimaRevision: 'Última revisión: ',
+    etiquetaOtroLugar: 'Otro lugar (solo dentro del conjunto)',
+    horaSinPreferencia: 'Sin preferencia (coordinamos contigo)',
+    horaOtra: 'Otra hora (escríbela)'
   };
 
   // ---------------------------------------------------------------
@@ -462,8 +503,9 @@ const Interfaz = (function () {
   }
 
   function textoExcede(stock, cantidad) {
-    return 'Quedan ' + stock + (stock === 1 ? ' vaso disponible' : ' vasos disponibles') +
-      '. Si pides ' + cantidad + ', TODO el pedido quedaría en lista de espera.';
+    var cola = '. Si pides ' + cantidad + ', TODO el pedido quedaría en lista de espera.';
+    if (stock === 1) return 'Queda 1 vaso disponible' + cola;
+    return 'Quedan ' + stock + ' vasos disponibles' + cola;
   }
 
   var formateadorHora = null;
@@ -497,6 +539,46 @@ const Interfaz = (function () {
     return /^3\d{9}$/.test(s) ? s : null;
   }
 
+  // Qué le falta al celular escrito. OK solo si normalizarTelefono lo acepta
+  // (lo mismo que acepta el servidor). digitos = dígitos del número nacional
+  // (en EXTRANJERO y CARACTERES, los dígitos escritos).
+  function diagnosticarTelefono(texto) {
+    if (typeof texto !== 'string') return { estado: 'VACIO', digitos: 0 };
+    if (normalizarTelefono(texto) !== null) return { estado: 'OK', digitos: 10 };
+    var s = texto.replace(/[\s\-()]/g, '');
+    if (s === '') return { estado: 'VACIO', digitos: 0 };
+    if (s.charAt(0) === '+' && s.indexOf('+57') !== 0) {
+      return { estado: 'EXTRANJERO', digitos: s.replace(/\D/g, '').length };
+    }
+    var conCodigo = s.indexOf('+57') === 0;
+    if (conCodigo) s = s.slice(3);
+    if (/\D/.test(s)) return { estado: 'CARACTERES', digitos: s.replace(/\D/g, '').length };
+    if (s.indexOf('57') === 0 && s.length !== 10) {
+      s = s.slice(2);
+      conCodigo = true;
+    }
+    if (s.length === 0) return { estado: 'CORTO', digitos: 0 };
+    // Un 5 solo puede ser el inicio de 57: aún está escribiendo.
+    if (s === '5' && !conCodigo) return { estado: 'CORTO', digitos: 1 };
+    if (s.charAt(0) !== '3') return { estado: 'PREFIJO', digitos: s.length };
+    if (s.length < 10) return { estado: 'CORTO', digitos: s.length };
+    if (s.length > 10) return { estado: 'LARGO', digitos: s.length };
+    // Inalcanzable: 10 dígitos que empiezan por 3 ya salieron como OK arriba.
+    return { estado: 'OK', digitos: 10 };
+  }
+
+  // Aviso mientras escribe: '' en VACIO y OK; CORTO solo después de salir del campo.
+  function vistaTelefono(texto, tocado) {
+    var diag = diagnosticarTelefono(texto);
+    var n = diag.digitos;
+    if (diag.estado === 'CORTO') return tocado === true ? 'Faltan dígitos: llevas ' + n + ' de 10.' : '';
+    if (diag.estado === 'LARGO') return 'Sobran dígitos: llevas ' + n + ' y deben ser 10.';
+    if (diag.estado === 'PREFIJO') return 'El celular debe empezar por 3 (ej.: 300 123 4567).';
+    if (diag.estado === 'EXTRANJERO') return 'Solo celulares de Colombia (+57).';
+    if (diag.estado === 'CARACTERES') return 'Usa solo números. Puedes usar espacios, guiones o +57.';
+    return '';
+  }
+
   function numeroWhatsapp(texto) {
     if (typeof texto !== 'string') return null;
     var s = texto.replace(/[\s\-()+]/g, '');
@@ -524,6 +606,25 @@ const Interfaz = (function () {
     };
   }
 
+  // Lugar y hora viven fuera de datos (que conserva sus 9 claves) y solo se envían
+  // dentro de nota_cliente (ver componerNota).
+  function extrasIniciales() {
+    return { lugar_otro: '', hora_opcion: '', hora_otra: '' };
+  }
+
+  function conExtra(extras, campo, valor) {
+    var e = esObjeto(extras) ? extras : {};
+    var r = extrasIniciales();
+    for (var i = 0; i < CAMPOS_EXTRAS.length; i++) {
+      if (typeof e[CAMPOS_EXTRAS[i]] === 'string') r[CAMPOS_EXTRAS[i]] = e[CAMPOS_EXTRAS[i]];
+    }
+    if (CAMPOS_EXTRAS.indexOf(campo) >= 0) r[campo] = typeof valor === 'string' ? valor : '';
+    return r;
+  }
+
+  // Limitación aceptada: el pendiente guarda solo el payload, con la nota ya compuesta.
+  // Si se recarga la página con un pendiente y el servidor luego lo rechaza, el lugar y
+  // la hora quedan dentro del texto de la nota: esta función no los separa en extras.
   function datosDesdePayload(payload) {
     var p = esObjeto(payload) ? payload : {};
     var d = datosIniciales();
@@ -614,6 +715,23 @@ const Interfaz = (function () {
     return r;
   }
 
+  // Bloque "cerrado": sin precio, sin envío y sin promesa de lista de espera.
+  // whatsapp: VALIDO (hay botón), INVALIDO (texto que no es un número) u OCULTO (vacío).
+  function vistaCerrado(disponibilidad) {
+    var d = esObjeto(disponibilidad) ? disponibilidad : {};
+    var tanda = recortar(d.proxima_tanda_texto);
+    var contacto = recortar(d.whatsapp_contacto);
+    var whatsapp = 'OCULTO';
+    if (contacto !== '') whatsapp = numeroWhatsapp(contacto) !== null ? 'VALIDO' : 'INVALIDO';
+    return {
+      titulo: TEXTOS.cerrado,
+      tanda: tanda !== '' ? 'Próxima tanda: ' + tanda : '',
+      ayuda: TEXTOS.cerradoAyuda,
+      invitacion: whatsapp === 'VALIDO' ? TEXTOS.cerradoInvitacion : '',
+      whatsapp: whatsapp
+    };
+  }
+
   function formatearCOP(numero) {
     if (!esNumero(numero)) return '';
     var n = Math.round(numero);
@@ -666,9 +784,9 @@ const Interfaz = (function () {
     if (nombre.length < 2 || nombre.length > 60) {
       errores.cliente_nombre = 'Escribe tu nombre (de 2 a 60 caracteres).';
     }
-    if (normalizarTelefono(d.telefono) === null) {
-      errores.telefono = 'Escribe un celular de 10 dígitos que empiece por 3.';
-    }
+    var diagTelefono = diagnosticarTelefono(d.telefono);
+    if (diagTelefono.estado === 'VACIO') errores.telefono = TEXTOS.telefonoVacio;
+    else if (diagTelefono.estado !== 'OK') errores.telefono = vistaTelefono(d.telefono, true);
 
     var puntos = puntosDe(disp);
     var entrega = d.entrega_tipo;
@@ -714,7 +832,97 @@ const Interfaz = (function () {
     return { ok: Object.keys(errores).length === 0, errores: errores, excedeStock: excedeStock, pedirSolo: pedirSolo };
   }
 
-  function armarPayload(datos, disponibilidad, clave) {
+  function etiquetaPunto(v) {
+    return v === PUNTO_OTRO ? TEXTOS.etiquetaOtroLugar : v;
+  }
+
+  // Texto libre que va dentro de la nota: un solo espacio, sin '|' (separa las partes).
+  function limpiarLibre(t) {
+    if (typeof t !== 'string') return '';
+    return t.replace(/\s+/g, ' ').replace(/\|/g, '/').trim();
+  }
+
+  // La hora solo tiene sentido si el pedido aparta vasos (no en lista de espera).
+  function horaVisible(datos, disponibilidad) {
+    var d = esObjeto(datos) ? datos : {};
+    var conStock = estadoDisponibilidad(disponibilidad, false, false) === 'CON_STOCK';
+    return conStock && esEntero(d.cantidad) && d.cantidad <= stockDe(disponibilidad);
+  }
+
+  function lugarActivo(datos, disponibilidad) {
+    var d = esObjeto(datos) ? datos : {};
+    return d.entrega_tipo === 'PUNTO_ENCUENTRO' && recortar(d.apto_torre) === PUNTO_OTRO &&
+      puntosDe(disponibilidad).indexOf(PUNTO_OTRO) >= 0;
+  }
+
+  // nota_cliente que se envía: "Otro lugar: ... | Hora de entrega: ... | nota".
+  // Sin lugar ni hora es exactamente la nota recortada. Lo oculto no entra.
+  function componerNota(datos, extras, disponibilidad) {
+    var d = esObjeto(datos) ? datos : {};
+    var e = esObjeto(extras) ? extras : {};
+    var partes = [];
+    var lugar = limpiarLibre(e.lugar_otro);
+    if (lugarActivo(d, disponibilidad) && lugar !== '') partes.push('Otro lugar: ' + lugar);
+    if (horaVisible(d, disponibilidad)) {
+      var hora = '';
+      if (e.hora_opcion === HORA_OTRA) hora = limpiarLibre(e.hora_otra);
+      else if (HORAS.indexOf(e.hora_opcion) >= 0) hora = e.hora_opcion;
+      if (hora !== '') partes.push('Hora de entrega: ' + hora);
+    }
+    var nota = recortar(d.nota_cliente);
+    if (nota !== '') partes.push(nota);
+    return partes.join(' | ');
+  }
+
+  // Caracteres que le quedan a la nota del cliente para que la compuesta no pase de 200.
+  function presupuestoNota(datos, extras, disponibilidad) {
+    var base = componerNota(conCampo(datos, 'nota_cliente', ''), extras, disponibilidad);
+    var disponible = 200 - (base.length + (base ? 3 : 0));
+    return disponible > 0 ? disponible : 0;
+  }
+
+  // Solo valida lo visible: lugar si está activo, hora escrita si se eligió "Otra hora".
+  function validarExtras(datos, extras, disponibilidad) {
+    var d = esObjeto(datos) ? datos : {};
+    var e = esObjeto(extras) ? extras : {};
+    var errores = {};
+    if (lugarActivo(d, disponibilidad)) {
+      var lugar = limpiarLibre(e.lugar_otro);
+      if (lugar === '') errores.lugar_otro = 'Escribe cuál es el lugar (dentro del conjunto).';
+      else if (lugar.length > 40) errores.lugar_otro = 'El lugar puede tener hasta 40 caracteres.';
+    }
+    if (horaVisible(d, disponibilidad) && e.hora_opcion === HORA_OTRA) {
+      var hora = limpiarLibre(e.hora_otra);
+      if (hora === '') errores.hora_otra = 'Escribe la hora o elige "Sin preferencia".';
+      else if (hora.length > 20) errores.hora_otra = 'La hora puede tener hasta 20 caracteres.';
+    }
+    var conExtras = componerNota(conCampo(d, 'nota_cliente', ''), e, disponibilidad) !== '';
+    var disponible = presupuestoNota(d, e, disponibilidad);
+    if (recortar(d.nota_cliente).length > disponible) {
+      errores.nota_cliente = conExtras
+        ? 'Con el lugar y la hora, tu nota puede tener hasta ' + disponible + ' caracteres.'
+        : 'La nota puede tener hasta 200 caracteres.';
+    }
+    return { ok: Object.keys(errores).length === 0, errores: errores };
+  }
+
+  // validar + validarExtras; los errores de extras pisan el de nota_cliente.
+  function validarTodo(datos, extras, disponibilidad) {
+    var v = validar(datos, disponibilidad);
+    var x = validarExtras(datos, extras, disponibilidad);
+    var errores = {};
+    var k;
+    for (k in v.errores) {
+      if (Object.prototype.hasOwnProperty.call(v.errores, k)) errores[k] = v.errores[k];
+    }
+    for (k in x.errores) {
+      if (Object.prototype.hasOwnProperty.call(x.errores, k)) errores[k] = x.errores[k];
+    }
+    return { ok: Object.keys(errores).length === 0, errores: errores, excedeStock: v.excedeStock, pedirSolo: v.pedirSolo };
+  }
+
+  // extras es opcional: sin extras la nota es la de siempre.
+  function armarPayload(datos, disponibilidad, clave, extras) {
     var d = esObjeto(datos) ? datos : {};
     var disp = esObjeto(disponibilidad) ? disponibilidad : {};
     var entrega = d.entrega_tipo;
@@ -729,7 +937,7 @@ const Interfaz = (function () {
       cantidad: esNumero(d.cantidad) ? d.cantidad : 0,
       cantidad_con_pasas: disp.pasas_activas === true && esNumero(d.cantidad_con_pasas) ? d.cantidad_con_pasas : 0,
       metodo_previsto: d.metodo_previsto,
-      nota_cliente: recortar(d.nota_cliente)
+      nota_cliente: componerNota(d, extras, disponibilidad)
     };
   }
 
@@ -764,6 +972,16 @@ const Interfaz = (function () {
     return { datos: d, ajustes: ajustes };
   }
 
+  // Línea viva bajo el contador de pasas; '' si los números no tienen sentido.
+  function textoPasas(cantidad, pasas) {
+    if (!esEntero(cantidad) || cantidad < 1 || !esEntero(pasas) || pasas < 0 || pasas > cantidad) return '';
+    if (pasas === 0) return cantidad === 1 ? 'Tu vaso va sin pasas.' : 'Tus ' + cantidad + ' vasos van sin pasas.';
+    if (pasas === cantidad) return cantidad === 1 ? 'Tu vaso lleva pasas.' : 'Tus ' + cantidad + ' vasos llevan pasas.';
+    var sinPasas = cantidad - pasas;
+    return (pasas === 1 ? '1 vaso lleva' : pasas + ' vasos llevan') + ' pasas y ' +
+      (sinPasas === 1 ? '1 va' : sinPasas + ' van') + ' sin pasas.';
+  }
+
   function vistaFormulario(datos, disponibilidad, cargando, fallo, guardado) {
     var d = esObjeto(datos) ? datos : {};
     var principal = vistaPrincipal(guardado);
@@ -786,6 +1004,7 @@ const Interfaz = (function () {
     var avisoStock = '';
     if (enFormulario && estado === 'SIN_STOCK') avisoStock = TEXTOS.sinStock;
     else if (excede) avisoStock = textoExcede(Math.floor(stockDe(disp)), cantidad);
+    var mostrarPasas = disp.pasas_activas === true || (bloqueado && pasas > 0);
     return {
       mostrar: bloqueado || (enFormulario && (abierto || (estado === 'CERRADO' && hayDatos(d)))),
       bloqueado: bloqueado,
@@ -795,7 +1014,8 @@ const Interfaz = (function () {
       avisoStock: avisoStock,
       pedirSolo: excede ? v.pedirSolo : null,
       total: abierto ? formatearCOP(cantidad * disp.precio_cop) : '',
-      mostrarPasas: disp.pasas_activas === true || (bloqueado && pasas > 0),
+      mostrarPasas: mostrarPasas,
+      textoPasas: mostrarPasas ? textoPasas(cantidad, pasas) : '',
       mostrarOpcionPunto: puntos.length > 0 || (bloqueado && d.entrega_tipo === 'PUNTO_ENCUENTRO'),
       opcionesPunto: opcionesPunto,
       mostrarOpcionLlave: textoNoVacio(disp.llave_pago) || (bloqueado && d.metodo_previsto === 'LLAVE'),
@@ -804,6 +1024,27 @@ const Interfaz = (function () {
       puedeMasVasos: !bloqueado && cantidad < max,
       puedeMenosPasas: !bloqueado && pasas > 0,
       puedeMasPasas: !bloqueado && pasas < cantidad
+    };
+  }
+
+  // Con recibo o pendiente no se muestra nada de esto: el pendiente bloqueado
+  // enseña la nota compuesta (con lugar y hora) en el campo de nota.
+  function vistaExtras(datos, extras, disponibilidad, guardado) {
+    if (vistaPrincipal(guardado) !== 'DISPONIBILIDAD') {
+      return { mostrarLugarOtro: false, mostrarHora: false, mostrarHoraOtra: false, avisoHora: '', ayudaNota: '' };
+    }
+    var e = esObjeto(extras) ? extras : {};
+    var hora = horaVisible(datos, disponibilidad);
+    var ttl = esObjeto(disponibilidad) && esNumero(disponibilidad.ttl_reserva_min) && disponibilidad.ttl_reserva_min > 0
+      ? disponibilidad.ttl_reserva_min : 30;
+    return {
+      mostrarLugarOtro: lugarActivo(datos, disponibilidad),
+      mostrarHora: hora,
+      mostrarHoraOtra: hora && e.hora_opcion === HORA_OTRA,
+      avisoHora: hora
+        ? 'Es solo una hora aproximada para coordinar. Tu vaso se aparta ' + ttl + ' minutos: paga o confirma antes de que termine.'
+        : '',
+      ayudaNota: 'Puedes escribir hasta ' + presupuestoNota(datos, e, disponibilidad) + ' caracteres.'
     };
   }
 
@@ -930,6 +1171,16 @@ const Interfaz = (function () {
     return ['Escríbenos para confirmar tu pedido.'];
   }
 
+  // Párrafo aparte de mensajesRecibo: la entrega se acuerda después.
+  function avisoEntregaRecibo(tipo) {
+    if (tipo === 'NUEVO_LLAVE' || tipo === 'NUEVO_EFECTIVO') {
+      return 'Ese plazo es solo para pagar o confirmar. Te contactamos para acordar la hora y el lugar de entrega.';
+    }
+    if (tipo === 'CONFIRMADO') return 'Te contactamos para acordar la hora y el lugar de entrega.';
+    if (tipo === 'EN_ESPERA') return 'Cuando haya vasos te contactamos para acordar la entrega.';
+    return '';
+  }
+
   function tonoRecibo(tipo) {
     if (tipo === 'CANCELADO' || tipo === 'NUEVO_VENCIDO') return 'error';
     if (tipo === 'CONFIRMADO' || tipo === 'ENTREGADO') return 'exito';
@@ -971,15 +1222,22 @@ const Interfaz = (function () {
 
   return {
     TEXTOS: TEXTOS,
+    PUNTO_OTRO: PUNTO_OTRO,
+    HORAS: HORAS,
+    HORA_OTRA: HORA_OTRA,
     LIMITE_ESPERA_MS: 25000,
     REFRESCO_RECIBO_MS: 30000,
     generarClave: generarClave,
     normalizarTelefono: normalizarTelefono,
+    diagnosticarTelefono: diagnosticarTelefono,
+    vistaTelefono: vistaTelefono,
     numeroWhatsapp: numeroWhatsapp,
     enlaceWhatsapp: enlaceWhatsapp,
     datosIniciales: datosIniciales,
     datosDesdePayload: datosDesdePayload,
     conCampo: conCampo,
+    extrasIniciales: extrasIniciales,
+    conExtra: conExtra,
     hayDatos: hayDatos,
     cambiarCantidad: cambiarCantidad,
     fijarCantidad: fijarCantidad,
@@ -988,11 +1246,22 @@ const Interfaz = (function () {
     vistaPrincipal: vistaPrincipal,
     pantalla: pantalla,
     bloquesVisibles: bloquesVisibles,
+    vistaCerrado: vistaCerrado,
     encabezado: encabezado,
     validar: validar,
+    etiquetaPunto: etiquetaPunto,
+    limpiarLibre: limpiarLibre,
+    horaVisible: horaVisible,
+    lugarActivo: lugarActivo,
+    componerNota: componerNota,
+    presupuestoNota: presupuestoNota,
+    validarExtras: validarExtras,
+    validarTodo: validarTodo,
     armarPayload: armarPayload,
     ajustarFormulario: ajustarFormulario,
+    textoPasas: textoPasas,
     vistaFormulario: vistaFormulario,
+    vistaExtras: vistaExtras,
     clasificarRespuesta: clasificarRespuesta,
     mensajeRechazo: mensajeRechazo,
     aplicarRespuesta: aplicarRespuesta,
@@ -1002,6 +1271,7 @@ const Interfaz = (function () {
     calcularVence: calcularVence,
     vistaRecibo: vistaRecibo,
     mensajesRecibo: mensajesRecibo,
+    avisoEntregaRecibo: avisoEntregaRecibo,
     tonoRecibo: tonoRecibo,
     bloqueLlave: bloqueLlave,
     vistaEnvio: vistaEnvio,
@@ -1017,9 +1287,10 @@ const Interfaz = (function () {
   'use strict';
   var I = Interfaz;
   var CLAVE_ALMACEN = 'arroz_venta_v1';
-  var CAMPOS_ERROR = ['cantidad', 'cantidad_con_pasas', 'cliente_nombre', 'telefono', 'entrega_tipo', 'apto_torre', 'metodo_previsto', 'nota_cliente'];
+  var CAMPOS_ERROR = ['cantidad', 'cantidad_con_pasas', 'cliente_nombre', 'telefono', 'entrega_tipo', 'apto_torre', 'lugar_otro', 'hora_otra', 'metodo_previsto', 'nota_cliente'];
 
   var datos = I.datosIniciales();
+  var extras = I.extrasIniciales();
   var guardado = {};
   var disp = { datos: null, cargando: false, fallo: false, pedida: 0, aplicada: 0 };
   var intentoVigente = 0;
@@ -1030,6 +1301,8 @@ const Interfaz = (function () {
   var mostrarErrores = false;
   var estadoCopia = '';
   var puntosPintados = null;
+  var telefonoTocado = false;
+  var ultimaRevision = null;
 
   function $(id) { return document.getElementById(id); }
 
@@ -1037,21 +1310,27 @@ const Interfaz = (function () {
     titulo: $('titulo'), producto: $('producto'), precio: $('precio'),
     avisoActualizar: $('aviso-actualizar'), reintentarActualizar: $('reintentar-actualizar'),
     carga: $('carga'), cargaTexto: $('carga-texto'), reintentarCarga: $('reintentar-carga'),
-    cerrado: $('cerrado'), proximaTanda: $('proxima-tanda'), cerradoWa: $('cerrado-wa'),
+    cerrado: $('cerrado'), cerradoTitulo: $('cerrado-titulo'), proximaTanda: $('proxima-tanda'),
+    cerradoAyuda: $('cerrado-ayuda'), cerradoRevisar: $('cerrado-revisar'), cerradoHora: $('cerrado-hora'),
+    cerradoInvitacion: $('cerrado-invitacion'), cerradoWa: $('cerrado-wa'),
     recibo: $('recibo'), reciboGuardado: $('recibo-guardado'), reciboId: $('recibo-id'),
     reciboResumen: $('recibo-resumen'), reciboTotal: $('recibo-total'),
     llaveBloque: $('llave-bloque'), llave: $('llave'), titular: $('titular'),
     copiar: $('copiar'), copiarEstado: $('copiar-estado'),
     llaveAlterna: $('llave-alterna'), llaveAlternaTexto: $('llave-alterna-texto'), llaveReintentar: $('llave-reintentar'),
-    reciboEstado: $('recibo-estado'), reciboWa: $('recibo-wa'),
+    reciboEstado: $('recibo-estado'), reciboEntrega: $('recibo-entrega'), reciboWa: $('recibo-wa'),
     otroPedido: $('otro-pedido'), otroConfirmar: $('otro-confirmar'), otroBorrar: $('otro-borrar'),
     form: $('formulario'), campos: $('campos'), ajustes: $('ajustes'),
     vasos: $('vasos'), vasosMenos: $('vasos-menos'), vasosMas: $('vasos-mas'),
     avisoStock: $('aviso-stock'), avisoStockTexto: $('aviso-stock-texto'), pedirSolo: $('pedir-solo'),
     campoPasas: $('campo-pasas'), pasas: $('pasas'), pasasMenos: $('pasas-menos'), pasasMas: $('pasas-mas'),
+    ayudaPasas: $('ayuda-pasas'),
     nombre: $('nombre'), telefono: $('telefono'),
     opcionPunto: $('opcion-punto'), campoApto: $('campo-apto'), apto: $('apto'),
     campoPunto: $('campo-punto'), punto: $('punto'),
+    campoLugarOtro: $('campo-lugar-otro'), lugarOtro: $('lugar-otro'),
+    campoHora: $('campo-hora'), hora: $('hora'), campoHoraOtra: $('campo-hora-otra'), horaOtra: $('hora-otra'),
+    avisoHora: $('aviso-hora'), ayudaNota: $('ayuda-nota'),
     opcionLlave: $('opcion-llave'), nota: $('nota'),
     trampa: document.querySelector('input[name="campo_extra"]'),
     avisoDatos: $('aviso-datos'), total: $('total'),
@@ -1159,10 +1438,30 @@ const Interfaz = (function () {
     var mensajes = I.mensajesRecibo(vr.tipo, r.metodo_previsto, r.vence_local);
     for (var i = 0; i < mensajes.length; i++) el.reciboEstado.appendChild(parrafo(mensajes[i]));
     el.reciboEstado.className = 'caja caja-' + I.tonoRecibo(vr.tipo);
+    var entrega = I.avisoEntregaRecibo(vr.tipo);
+    el.reciboEntrega.textContent = entrega;
+    mostrar(el.reciboEntrega, entrega !== '');
 
     pintarWhatsapp(el.reciboWa, I.textoWhatsapp(r), vr.tipo.indexOf('NUEVO') === 0);
     el.otroPedido.setAttribute('aria-expanded', confirmarBorrado ? 'true' : 'false');
     mostrar(el.otroConfirmar, confirmarBorrado);
+  }
+
+  // Sin precio ni botón de envío. "Revisar de nuevo" pide la disponibilidad una vez (sin sondeo).
+  function pintarCerrado() {
+    var vc = I.vistaCerrado(disp.datos);
+    el.cerradoTitulo.textContent = vc.titulo;
+    el.proximaTanda.textContent = vc.tanda;
+    mostrar(el.proximaTanda, vc.tanda !== '');
+    el.cerradoAyuda.textContent = vc.ayuda;
+    el.cerradoRevisar.textContent = disp.cargando ? I.TEXTOS.revisando : I.TEXTOS.revisar;
+    el.cerradoRevisar.disabled = disp.cargando;
+    var hora = ultimaRevision === null ? '' : I.formatearHora(ultimaRevision);
+    el.cerradoHora.textContent = hora !== '' ? I.TEXTOS.ultimaRevision + hora : '';
+    mostrar(el.cerradoHora, hora !== '');
+    el.cerradoInvitacion.textContent = vc.invitacion;
+    mostrar(el.cerradoInvitacion, vc.invitacion !== '');
+    pintarWhatsapp(el.cerradoWa, I.TEXTOS.waCerrado, true);
   }
 
   function pintarPuntos(opciones) {
@@ -1177,9 +1476,24 @@ const Interfaz = (function () {
     for (var i = 0; i < opciones.length; i++) {
       var o = document.createElement('option');
       o.value = opciones[i];
-      o.textContent = opciones[i];
+      o.textContent = I.etiquetaPunto(opciones[i]);
       el.punto.appendChild(o);
     }
+  }
+
+  function agregarOpcion(select, valor, texto) {
+    var o = document.createElement('option');
+    o.value = valor;
+    o.textContent = texto;
+    select.appendChild(o);
+  }
+
+  // Opciones fijas de hora: "Sin preferencia", HORAS y "Otra hora".
+  function pintarHoras() {
+    vaciar(el.hora);
+    agregarOpcion(el.hora, '', I.TEXTOS.horaSinPreferencia);
+    for (var i = 0; i < I.HORAS.length; i++) agregarOpcion(el.hora, I.HORAS[i], I.HORAS[i]);
+    agregarOpcion(el.hora, I.HORA_OTRA, I.TEXTOS.horaOtra);
   }
 
   function marcarInvalido(campo, si) {
@@ -1198,6 +1512,8 @@ const Interfaz = (function () {
     marcarInvalido(el.telefono, !!errores.telefono);
     marcarInvalido(el.apto, !!errores.apto_torre);
     marcarInvalido(el.punto, !!errores.apto_torre);
+    marcarInvalido(el.lugarOtro, !!errores.lugar_otro);
+    marcarInvalido(el.horaOtra, !!errores.hora_otra);
     marcarInvalido(el.nota, !!errores.nota_cliente);
   }
 
@@ -1210,6 +1526,14 @@ const Interfaz = (function () {
     mostrar(el.reintentarEnvio, ve.reintentar);
     mostrar(el.envioWa, ve.whatsapp);
     if (ve.whatsapp) pintarWhatsapp(el.envioWa, I.textoWhatsapp(null), false);
+  }
+
+  // Con un pendiente el formulario está bloqueado y la nota muestra lo que se envió
+  // (ya con lugar y hora); los campos de lugar y hora quedan ocultos.
+  function notaEnviada() {
+    var p = guardado.pendiente;
+    if (p && p.payload && typeof p.payload.nota_cliente === 'string') return p.payload.nota_cliente;
+    return datos.nota_cliente;
   }
 
   function pintarFormulario(vf) {
@@ -1231,10 +1555,11 @@ const Interfaz = (function () {
     el.pasas.textContent = String(datos.cantidad_con_pasas);
     el.pasasMenos.disabled = !vf.puedeMenosPasas;
     el.pasasMas.disabled = !vf.puedeMasPasas;
+    el.ayudaPasas.textContent = (vf.textoPasas !== '' ? vf.textoPasas + ' ' : '') + I.TEXTOS.pasasNoSuman;
 
     ponerValor(el.nombre, datos.cliente_nombre);
     ponerValor(el.telefono, datos.telefono);
-    ponerValor(el.nota, datos.nota_cliente);
+    ponerValor(el.nota, vf.bloqueado ? notaEnviada() : datos.nota_cliente);
     ponerValor(el.trampa, datos.campo_extra);
 
     mostrar(el.opcionPunto, vf.mostrarOpcionPunto);
@@ -1248,6 +1573,18 @@ const Interfaz = (function () {
       el.punto.value = vf.opcionesPunto.indexOf(punto) >= 0 ? punto : '';
     }
 
+    var vx = I.vistaExtras(datos, extras, disp.datos, guardado);
+    mostrar(el.campoLugarOtro, vx.mostrarLugarOtro);
+    ponerValor(el.lugarOtro, extras.lugar_otro);
+    mostrar(el.campoHora, vx.mostrarHora);
+    if (el.hora.value !== extras.hora_opcion) el.hora.value = extras.hora_opcion;
+    mostrar(el.campoHoraOtra, vx.mostrarHoraOtra);
+    ponerValor(el.horaOtra, extras.hora_otra);
+    el.avisoHora.textContent = vx.avisoHora;
+    mostrar(el.avisoHora, vx.avisoHora !== '');
+    el.ayudaNota.textContent = vx.ayudaNota;
+    mostrar(el.ayudaNota, vx.ayudaNota !== '');
+
     mostrar(el.opcionLlave, vf.mostrarOpcionLlave);
     marcarRadio(radiosMetodo, datos.metodo_previsto);
 
@@ -1256,7 +1593,13 @@ const Interfaz = (function () {
     el.total.textContent = vf.total !== '' ? 'Total: ' + vf.total : '';
     mostrar(el.total, vf.total !== '');
 
-    pintarErrores(mostrarErrores && !vf.bloqueado ? I.validar(datos, disp.datos).errores : {});
+    var errores = mostrarErrores && !vf.bloqueado ? I.validarTodo(datos, extras, disp.datos).errores : {};
+    // Aviso vivo del celular mientras escribe (sin recortar ni reescribir lo escrito).
+    if (!vf.bloqueado && !errores.telefono) {
+      var avisoTelefono = I.vistaTelefono(datos.telefono, telefonoTocado);
+      if (avisoTelefono !== '') errores.telefono = avisoTelefono;
+    }
+    pintarErrores(errores);
     pintarEnvio();
 
     mostrar(el.enviar, vf.mostrarEnviar);
@@ -1267,7 +1610,6 @@ const Interfaz = (function () {
   function pintar() {
     var ahora = Date.now();
     var vista = I.pantalla(guardado, disp.datos, disp.cargando, disp.fallo);
-    var visibles = I.bloquesVisibles(disp.datos);
     pintarEncabezado();
 
     mostrar(el.avisoActualizar, disp.datos !== null && disp.fallo && !disp.cargando);
@@ -1277,11 +1619,7 @@ const Interfaz = (function () {
     mostrar(el.reintentarCarga, vista === 'FALLO');
 
     mostrar(el.cerrado, vista === 'CERRADO');
-    if (vista === 'CERRADO') {
-      el.proximaTanda.textContent = visibles.proxima_tanda_texto ? disp.datos.proxima_tanda_texto.trim() : '';
-      mostrar(el.proximaTanda, visibles.proxima_tanda_texto);
-      pintarWhatsapp(el.cerradoWa, I.textoWhatsapp(null), true);
-    }
+    if (vista === 'CERRADO') pintarCerrado();
 
     mostrar(el.recibo, vista === 'RECIBO');
     if (vista === 'RECIBO') pintarRecibo(ahora);
@@ -1300,6 +1638,7 @@ const Interfaz = (function () {
     if (I.disponibilidadValida(respuesta)) {
       disp.datos = respuesta;
       disp.fallo = false;
+      ultimaRevision = Date.now();
       if (I.vistaPrincipal(guardado) === 'DISPONIBILIDAD') {
         var ajuste = I.ajustarFormulario(datos, respuesta);
         datos = ajuste.datos;
@@ -1399,6 +1738,9 @@ const Interfaz = (function () {
     datos = I.conCampo(datos, 'nota_cliente', el.nota.value);
     datos = I.conCampo(datos, 'campo_extra', el.trampa.value);
     datos = I.conCampo(datos, 'apto_torre', aptoSegunEntrega(datos.entrega_tipo));
+    extras = I.conExtra(extras, 'lugar_otro', el.lugarOtro.value);
+    extras = I.conExtra(extras, 'hora_opcion', el.hora.value);
+    extras = I.conExtra(extras, 'hora_otra', el.horaOtra.value);
   }
 
   function enfocarPrimerError(errores) {
@@ -1409,6 +1751,8 @@ const Interfaz = (function () {
       telefono: el.telefono,
       entrega_tipo: radiosEntrega[0],
       apto_torre: datos.entrega_tipo === 'PUNTO_ENCUENTRO' ? el.punto : el.apto,
+      lugar_otro: el.lugarOtro,
+      hora_otra: el.horaOtra,
       metodo_previsto: radiosMetodo[0],
       nota_cliente: el.nota
     };
@@ -1426,7 +1770,7 @@ const Interfaz = (function () {
     mostrarErrores = true;
     envio = null;
     avisos = [];
-    var v = I.validar(datos, disp.datos);
+    var v = I.validarTodo(datos, extras, disp.datos);
     if (!v.ok) {
       pintar();
       enfocarPrimerError(v.errores);
@@ -1438,7 +1782,7 @@ const Interfaz = (function () {
       pintar();
       return;
     }
-    guardado = { pendiente: { payload: I.armarPayload(datos, disp.datos, clave), guardado_en: Date.now() } };
+    guardado = { pendiente: { payload: I.armarPayload(datos, disp.datos, clave, extras), guardado_en: Date.now() } };
     persistir();
     enviarIntento();
   }
@@ -1482,13 +1826,18 @@ const Interfaz = (function () {
     guardado = {};
     persistir();
     datos = I.datosIniciales();
+    extras = I.extrasIniciales();
     el.apto.value = '';
     el.punto.value = '';
+    el.lugarOtro.value = '';
+    el.hora.value = '';
+    el.horaOtra.value = '';
     confirmarBorrado = false;
     recuperado = false;
     envio = null;
     avisos = [];
     mostrarErrores = false;
+    telefonoTocado = false;
     estadoCopia = '';
     pintar();
     window.scrollTo(0, 0);
@@ -1499,6 +1848,11 @@ const Interfaz = (function () {
     el.form.addEventListener('submit', alEnviar);
     el.nombre.addEventListener('input', function () { cambiar('cliente_nombre', el.nombre.value); });
     el.telefono.addEventListener('input', function () { cambiar('telefono', el.telefono.value); });
+    el.telefono.addEventListener('blur', function () {
+      if (telefonoTocado) return;
+      telefonoTocado = true;
+      pintar();
+    });
     el.nota.addEventListener('input', function () { cambiar('nota_cliente', el.nota.value); });
     el.trampa.addEventListener('input', function () { cambiar('campo_extra', el.trampa.value); });
     el.apto.addEventListener('input', function () {
@@ -1507,6 +1861,15 @@ const Interfaz = (function () {
     el.punto.addEventListener('change', function () {
       if (datos.entrega_tipo === 'PUNTO_ENCUENTRO') cambiar('apto_torre', el.punto.value);
     });
+    function cambiarExtra(campo, valor) {
+      if (!sePuedeEditar()) return;
+      extras = I.conExtra(extras, campo, valor);
+      avisos = [];
+      pintar();
+    }
+    el.lugarOtro.addEventListener('input', function () { cambiarExtra('lugar_otro', el.lugarOtro.value); });
+    el.hora.addEventListener('change', function () { cambiarExtra('hora_opcion', el.hora.value); });
+    el.horaOtra.addEventListener('input', function () { cambiarExtra('hora_otra', el.horaOtra.value); });
     for (var i = 0; i < radiosEntrega.length; i++) {
       radiosEntrega[i].addEventListener('change', function () {
         if (!sePuedeEditar()) return;
@@ -1542,6 +1905,9 @@ const Interfaz = (function () {
       enviarIntento();
     });
     el.reintentarCarga.addEventListener('click', pedirDisponibilidad);
+    el.cerradoRevisar.addEventListener('click', function () {
+      if (!disp.cargando) pedirDisponibilidad();
+    });
     el.reintentarActualizar.addEventListener('click', pedirDisponibilidad);
     el.llaveReintentar.addEventListener('click', pedirDisponibilidad);
     el.copiar.addEventListener('click', copiarLlave);
@@ -1564,6 +1930,7 @@ const Interfaz = (function () {
     var vista = I.vistaPrincipal(guardado);
     recuperado = vista === 'RECIBO';
     if (vista === 'PENDIENTE') datos = I.datosDesdePayload(guardado.pendiente.payload);
+    pintarHoras();
     conectar();
     pintar();
     if (vista === 'PENDIENTE') el.envio.scrollIntoView({ block: 'center' });

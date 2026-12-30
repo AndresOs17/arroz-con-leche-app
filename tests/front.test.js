@@ -477,7 +477,7 @@ test('F3 cantidad > stock_disponible > 0: avisa, ofrece "Pedir solo N" y no inva
   assert.equal(vf.total, '$15.000');
 
   vf = I.vistaFormulario(datos({ cantidad: 2 }), disp({ stock_disponible: 1 }), false, false, {});
-  assert.equal(vf.avisoStock, 'Quedan 1 vaso disponible. Si pides 2, TODO el pedido quedaría en lista de espera.');
+  assert.equal(vf.avisoStock, 'Queda 1 vaso disponible. Si pides 2, TODO el pedido quedaría en lista de espera.');
   assert.equal(vf.pedirSolo, 1);
 
   vf = I.vistaFormulario(DATOS, disp({ stock_disponible: 0 }), false, false, {});
@@ -1083,6 +1083,503 @@ test('F10 estática: Copiar usa clipboard, luego textarea con execCommand y lueg
 });
 
 // --------------------------------------------------------------------------
+// F12–F15 — pasas, singular, celular y cerrado
+// --------------------------------------------------------------------------
+
+function verificarSingular(X) {
+  let vf = X.vistaFormulario(datos({ cantidad: 2, cantidad_con_pasas: 0 }), disp({ stock_disponible: 1 }), false, false, {});
+  assert.equal(vf.avisoStock, 'Queda 1 vaso disponible. Si pides 2, TODO el pedido quedaría en lista de espera.');
+  vf = X.vistaFormulario(datos({ cantidad: 3, cantidad_con_pasas: 0 }), disp({ stock_disponible: 2 }), false, false, {});
+  assert.equal(vf.avisoStock, 'Quedan 2 vasos disponibles. Si pides 3, TODO el pedido quedaría en lista de espera.');
+  vf = X.vistaFormulario(datos({ cantidad: 6, cantidad_con_pasas: 0 }), disp({ stock_disponible: 5, max_vasos_por_pedido: 8 }), false, false, {});
+  assert.equal(vf.avisoStock, 'Quedan 5 vasos disponibles. Si pides 6, TODO el pedido quedaría en lista de espera.');
+}
+
+// [entrada, estado, digitos]
+const TABLA_TELEFONO = [
+  ['300 000 0001', 'OK', 10],
+  ['+57 300 000 0001', 'OK', 10],
+  ['(300) 000-0001', 'OK', 10],
+  ['573000000001', 'OK', 10],
+  ['3000000', 'CORTO', 7],
+  ['30000000011', 'LARGO', 11],
+  ['6001234567', 'PREFIJO', 10],
+  ['+1 300 000 0001', 'EXTRANJERO', 11],
+  ['300abc', 'CARACTERES', 3],
+  ['', 'VACIO', 0],
+  ['5', 'CORTO', 1],
+  ['57300123456', 'CORTO', 9],
+  ['5712345678', 'PREFIJO', 10],
+];
+
+const MSG_TEL = {
+  vacio: 'Escribe tu celular de 10 dígitos (empieza por 3).',
+  corto7: 'Faltan dígitos: llevas 7 de 10.',
+  largo11: 'Sobran dígitos: llevas 11 y deben ser 10.',
+  prefijo: 'El celular debe empezar por 3 (ej.: 300 123 4567).',
+  extranjero: 'Solo celulares de Colombia (+57).',
+  caracteres: 'Usa solo números. Puedes usar espacios, guiones o +57.',
+};
+
+function verificarTelefono(X) {
+  for (const [entrada, estado, digitos] of TABLA_TELEFONO) {
+    igual(X.diagnosticarTelefono(entrada), { estado, digitos }, 'diagnosticarTelefono ' + JSON.stringify(entrada));
+  }
+  for (const noTexto of [null, undefined, 3001234567, true, {}]) {
+    igual(X.diagnosticarTelefono(noTexto), { estado: 'VACIO', digitos: 0 }, String(noTexto));
+  }
+
+  // Invariante: OK si y solo si normalizarTelefono (igual que el servidor) lo acepta.
+  const entradas = TABLA_TELEFONO.map((f) => f[0]).concat([
+    '   ', '+57', '57', '+5', '+', '575', '+575', '300-123-4567', ' +57 (300) 123 4567 ',
+    '+57 57 300 123 4567', '57 300 123 4567', '3001234567 ', '300.123.4567', '０３００１２３４５６７',
+    '3001234567890', '+58 300 123 4567', null, undefined, 3001234567,
+  ]);
+  assert.ok(entradas.length >= 15);
+  for (const x of entradas) {
+    assert.equal(X.diagnosticarTelefono(x).estado === 'OK', X.normalizarTelefono(x) !== null, 'invariante ' + JSON.stringify(x));
+  }
+
+  // vistaTelefono: CORTO solo tras salir del campo; LARGO, PREFIJO, EXTRANJERO y CARACTERES siempre.
+  assert.equal(X.vistaTelefono('3000000', false), '');
+  assert.equal(X.vistaTelefono('3000000'), '');
+  assert.equal(X.vistaTelefono('3000000', true), MSG_TEL.corto7);
+  for (const tocado of [false, true]) {
+    assert.equal(X.vistaTelefono('30000000011', tocado), MSG_TEL.largo11);
+    assert.equal(X.vistaTelefono('6001234567', tocado), MSG_TEL.prefijo);
+    assert.equal(X.vistaTelefono('+1 300 000 0001', tocado), MSG_TEL.extranjero);
+    assert.equal(X.vistaTelefono('300abc', tocado), MSG_TEL.caracteres);
+    assert.equal(X.vistaTelefono('', tocado), '');
+    assert.equal(X.vistaTelefono('   ', tocado), '');
+    assert.equal(X.vistaTelefono('300 000 0001', tocado), '');
+  }
+
+  // validar: un mensaje por diagnóstico, incluido VACIO.
+  const errorTel = (t) => X.validar(datos({ telefono: t }), DISP).errores.telefono;
+  assert.equal(errorTel(''), MSG_TEL.vacio);
+  assert.equal(errorTel('   '), MSG_TEL.vacio);
+  assert.equal(errorTel(undefined), MSG_TEL.vacio);
+  assert.equal(errorTel('3000000'), MSG_TEL.corto7);
+  assert.equal(errorTel('30000000011'), MSG_TEL.largo11);
+  assert.equal(errorTel('6001234567'), MSG_TEL.prefijo);
+  assert.equal(errorTel('+1 300 000 0001'), MSG_TEL.extranjero);
+  assert.equal(errorTel('300abc'), MSG_TEL.caracteres);
+  assert.equal(errorTel('+57 300 000 0001'), undefined);
+}
+
+test('F12 textoPasas: singular y plural, vía vistaFormulario.textoPasas', () => {
+  const casos = [
+    [1, 0, 'Tu vaso va sin pasas.'],
+    [3, 0, 'Tus 3 vasos van sin pasas.'],
+    [1, 1, 'Tu vaso lleva pasas.'],
+    [4, 4, 'Tus 4 vasos llevan pasas.'],
+    [2, 1, '1 vaso lleva pasas y 1 va sin pasas.'],
+    [4, 2, '2 vasos llevan pasas y 2 van sin pasas.'],
+    [3, 1, '1 vaso lleva pasas y 2 van sin pasas.'],
+    [3, 2, '2 vasos llevan pasas y 1 va sin pasas.'],
+  ];
+  for (const [n, p, texto] of casos) {
+    const vf = I.vistaFormulario(datos({ cantidad: n, cantidad_con_pasas: p }), DISP, false, false, {});
+    assert.equal(vf.textoPasas, texto, n + ' vasos, ' + p + ' con pasas');
+    assert.equal(I.textoPasas(n, p), texto);
+  }
+  // Pasas inactivas: no hay contador ni línea viva.
+  assert.equal(I.vistaFormulario(DATOS, disp({ pasas_activas: false }), false, false, {}).textoPasas, '');
+  for (const [n, p] of [[2, 3], [0, 0], [1.5, 0], ['2', 1], [2, -1], [2, null]]) {
+    assert.equal(I.textoPasas(n, p), '', JSON.stringify([n, p]));
+  }
+  assert.equal(I.TEXTOS.pasasNoSuman, 'Las pasas no suman vasos ni cuestan extra.');
+  assert.match(HTML, /<span class="etiqueta" id="pasas-etiqueta">De esos vasos, ¿cuántos llevan pasas\?<\/span>/);
+  assert.match(HTML, /<p id="ayuda-pasas" class="ayuda"><\/p>/);
+  assert.match(DOM, /el\.ayudaPasas\.textContent = \(vf\.textoPasas !== '' \? vf\.textoPasas \+ ' ' : ''\) \+ I\.TEXTOS\.pasasNoSuman;/);
+});
+
+test('F13 aviso de stock: "Queda 1 vaso" en singular; "Quedan N vasos" en plural', () => {
+  verificarSingular(I);
+});
+
+test('F14 diagnosticarTelefono, vistaTelefono y mensajes de validar', () => {
+  verificarTelefono(I);
+});
+
+test('F14 estática: ayuda del celular, aviso vivo y sin maxlength', () => {
+  const telefono = /<input\b[^>]*id="telefono"[^>]*>/.exec(HTML)[0];
+  assert.ok(!/maxlength/i.test(telefono), 'el celular no lleva maxlength');
+  assert.match(HTML, /<p id="ayuda-telefono" class="ayuda">10 dígitos, empieza por 3\. Puedes pegarlo con espacios o \+57\.<\/p>/);
+  assert.match(HTML, /<p id="error-telefono" class="error-campo" aria-live="polite" hidden><\/p>/);
+  assert.match(DOM, /el\.telefono\.addEventListener\('blur'/);
+  assert.match(DOM, /I\.vistaTelefono\(datos\.telefono, telefonoTocado\)/);
+  const inicio = DOM.indexOf('function borrarRecibo');
+  const fin = DOM.indexOf('function conectar');
+  assert.ok(inicio >= 0 && fin > inicio);
+  assert.match(DOM.slice(inicio, fin), /telefonoTocado = false;/);
+});
+
+test('F15 vistaCerrado: WhatsApp VALIDO, INVALIDO u OCULTO; tanda; sin precio ni envío', () => {
+  const cerrado = (cambios) => disp(Object.assign({ acepta_pedidos: false }, cambios));
+  const base = {
+    titulo: 'Por ahora no estamos recibiendo pedidos',
+    tanda: 'Próxima tanda: Sábado en la mañana',
+    ayuda: 'Vuelve a abrir esta página o toca "Revisar de nuevo".',
+    invitacion: '¿Dudas o quieres saber cuándo hay más? Escríbenos.',
+    whatsapp: 'VALIDO',
+  };
+  const vistas = [];
+  const ver = (dispo, esperado) => {
+    const v = I.vistaCerrado(dispo);
+    igual(v, esperado, JSON.stringify(dispo && dispo.whatsapp_contacto));
+    vistas.push(v);
+  };
+  ver(cerrado({ whatsapp_contacto: '300 123 4567' }), base);
+  ver(cerrado({ whatsapp_contacto: '' }), Object.assign({}, base, { invitacion: '', whatsapp: 'OCULTO' }));
+  ver(cerrado({ whatsapp_contacto: '   ' }), Object.assign({}, base, { invitacion: '', whatsapp: 'OCULTO' }));
+  ver(cerrado({ whatsapp_contacto: 'abc' }), Object.assign({}, base, { invitacion: '', whatsapp: 'INVALIDO' }));
+  // Tanda vacía o de espacios: sin línea. Con texto: recortado.
+  ver(cerrado({ proxima_tanda_texto: '' }), Object.assign({}, base, { tanda: '' }));
+  ver(cerrado({ proxima_tanda_texto: '   ' }), Object.assign({}, base, { tanda: '' }));
+  ver(cerrado({ proxima_tanda_texto: '  Viernes 5 p. m.  ' }), Object.assign({}, base, { tanda: 'Próxima tanda: Viernes 5 p. m.' }));
+  ver(null, Object.assign({}, base, { tanda: '', invitacion: '', whatsapp: 'OCULTO' }));
+
+  for (const v of vistas) {
+    for (const k of Object.keys(v)) {
+      for (const prohibido of ['$', 'Enviar', 'lista de espera']) {
+        assert.ok(!String(v[k]).includes(prohibido), k + ' contiene ' + prohibido);
+      }
+    }
+  }
+  assert.equal(I.TEXTOS.waCerrado, 'Hola, quiero saber cuándo habrá arroz con leche.');
+  assert.equal(I.textoWhatsapp(null), 'Hola, tengo una consulta sobre mi pedido de arroz con leche');
+  assert.equal(I.TEXTOS.revisar, 'Revisar de nuevo');
+  assert.equal(I.TEXTOS.revisando, 'Revisando…');
+  assert.equal(I.TEXTOS.ultimaRevision, 'Última revisión: ');
+
+  // Bloque #cerrado: sin precio, sin botón de envío ni lista de espera; revisar sin sondeo nuevo.
+  const seccion = /<section id="cerrado"[\s\S]*?<\/section>/.exec(HTML)[0];
+  for (const id of ['cerrado-titulo', 'proxima-tanda', 'cerrado-ayuda', 'cerrado-revisar', 'cerrado-hora', 'cerrado-invitacion', 'cerrado-wa']) {
+    assert.ok(seccion.includes('id="' + id + '"'), id);
+  }
+  for (const prohibido of ['$', 'Enviar', 'lista de espera', 'type="submit"', 'precio']) {
+    assert.ok(!seccion.includes(prohibido), 'el bloque cerrado contiene ' + prohibido);
+  }
+  assert.match(seccion, /<button type="button" id="cerrado-revisar" class="boton boton-secundario">Revisar de nuevo<\/button>/);
+  assert.match(DOM, /pintarWhatsapp\(el\.cerradoWa, I\.TEXTOS\.waCerrado, true\)/);
+  assert.match(DOM, /el\.cerradoRevisar\.disabled = disp\.cargando;/);
+  assert.match(DOM, /el\.cerradoRevisar\.addEventListener\('click'/);
+  assert.match(DOM, /I\.TEXTOS\.ultimaRevision \+ hora/);
+  const inicio = DOM.indexOf('function recibirDisponibilidad');
+  const fin = DOM.indexOf('function pedirDisponibilidad');
+  assert.match(DOM.slice(inicio, fin), /ultimaRevision = Date\.now\(\);/);
+  assert.equal((DOM.match(/setInterval\(/g) || []).length, 1, 'sin setInterval nuevo');
+});
+
+test('F8 las funciones puras nuevas no mutan sus argumentos', () => {
+  const d = congelar(datos({ telefono: ' +57 300 123 456 ', cantidad: 3, cantidad_con_pasas: 2 }));
+  const dispo = congelar(disp({ acepta_pedidos: false, whatsapp_contacto: '300 123 4567', stock_disponible: 1 }));
+  const dOtro = congelar(datos({ entrega_tipo: 'PUNTO_ENCUENTRO', apto_torre: 'Otro lugar', cantidad: 1, nota_cliente: ' x ' }));
+  const dispoOtro = congelar(disp({ puntos_encuentro: ['Parque', 'Otro lugar'], stock_disponible: 3 }));
+  const ex = congelar({ lugar_otro: ' Salón | 3 ', hora_opcion: '__OTRA__', hora_otra: ' hoy ' });
+  const g = congelar({ pendiente: { payload: payload({}), guardado_en: T_21_00 } });
+  const antes = JSON.stringify([d, dispo, dOtro, dispoOtro, ex, g]);
+
+  I.textoPasas(d.cantidad, d.cantidad_con_pasas);
+  I.diagnosticarTelefono(d.telefono);
+  I.vistaTelefono(d.telefono, true);
+  I.vistaCerrado(dispo);
+  I.validar(d, dispo);
+  I.vistaFormulario(d, dispo, false, false, {});
+  I.extrasIniciales();
+  I.conExtra(ex, 'lugar_otro', 'otro');
+  I.etiquetaPunto(dOtro.apto_torre);
+  I.limpiarLibre(ex.lugar_otro);
+  I.horaVisible(dOtro, dispoOtro);
+  I.lugarActivo(dOtro, dispoOtro);
+  I.componerNota(dOtro, ex, dispoOtro);
+  I.presupuestoNota(dOtro, ex, dispoOtro);
+  I.validarExtras(dOtro, ex, dispoOtro);
+  I.validarTodo(dOtro, ex, dispoOtro);
+  I.armarPayload(dOtro, dispoOtro, CLAVE, ex);
+  I.vistaExtras(dOtro, ex, dispoOtro, {});
+  I.vistaExtras(dOtro, ex, dispoOtro, g);
+  I.avisoEntregaRecibo('NUEVO_LLAVE');
+
+  assert.equal(JSON.stringify([d, dispo, dOtro, dispoOtro, ex, g]), antes);
+});
+
+// --------------------------------------------------------------------------
+// F16–F19 — otro lugar, hora y nota compuesta
+// --------------------------------------------------------------------------
+
+const HORA_TARDE = 'Tarde (2 a 6 p. m.)';
+const HORA_NOCHE = 'Noche (6 a 8 p. m.)';
+const DISP_OTRO = congelar(disp({ puntos_encuentro: ['Portería', 'Parque', 'Otro lugar'] }));
+
+function enOtroLugar(cambios) {
+  return datos(Object.assign({ entrega_tipo: 'PUNTO_ENCUENTRO', apto_torre: 'Otro lugar', cantidad: 2, cantidad_con_pasas: 0 }, cambios));
+}
+
+function extrasDe(cambios) {
+  return Object.assign({ lugar_otro: '', hora_opcion: '', hora_otra: '' }, cambios || {});
+}
+
+function verificarPresupuestoNota(X) {
+  const d = enOtroLugar({ cantidad: 1 });
+  const ex = extrasDe({ lugar_otro: 'L'.repeat(40), hora_opcion: '__OTRA__', hora_otra: 'H'.repeat(20) });
+  // 'Otro lugar: ' (12) + 40 = 52; ' | '; 'Hora de entrega: ' (17) + 20 = 37 -> base 92; 200 - (92 + 3) = 105.
+  assert.equal(X.presupuestoNota(d, ex, DISP_OTRO), 105);
+  assert.equal(X.vistaExtras(d, ex, DISP_OTRO, {}).ayudaNota, 'Puedes escribir hasta 105 caracteres.');
+
+  const justa = X.validarTodo(datos(Object.assign({}, d, { nota_cliente: 'n'.repeat(105) })), ex, DISP_OTRO);
+  igual(justa, { ok: true, errores: {}, excedeStock: false, pedirSolo: null });
+  assert.equal(X.componerNota(Object.assign({}, d, { nota_cliente: 'n'.repeat(105) }), ex, DISP_OTRO).length, 200);
+
+  const larga = X.validarTodo(Object.assign({}, d, { nota_cliente: 'n'.repeat(106) }), ex, DISP_OTRO);
+  assert.equal(larga.ok, false);
+  igual(claves(larga.errores), ['nota_cliente']);
+  assert.equal(larga.errores.nota_cliente, 'Con el lugar y la hora, tu nota puede tener hasta 105 caracteres.');
+
+  // Solo lugar (52 + 3) o solo una hora fija (17 + 19 + 3).
+  assert.equal(X.presupuestoNota(d, extrasDe({ lugar_otro: 'L'.repeat(40) }), DISP_OTRO), 145);
+  assert.equal(X.presupuestoNota(datos({ cantidad: 1 }), extrasDe({ hora_opcion: HORA_TARDE }), DISP), 161);
+
+  // Sin extras: 200 de siempre.
+  const sin = X.extrasIniciales();
+  assert.equal(X.presupuestoNota(datos({}), sin, DISP), 200);
+  assert.equal(X.vistaExtras(datos({}), sin, DISP, {}).ayudaNota, 'Puedes escribir hasta 200 caracteres.');
+  assert.equal(X.validarTodo(datos({ nota_cliente: 'n'.repeat(200) }), sin, DISP).ok, true);
+  const v201 = X.validarTodo(datos({ nota_cliente: 'n'.repeat(201) }), sin, DISP);
+  assert.equal(v201.ok, false);
+  assert.equal(v201.errores.nota_cliente, 'La nota puede tener hasta 200 caracteres.');
+  assert.equal(X.validarTodo(datos({ nota_cliente: 'n'.repeat(201) }), undefined, DISP).ok, false);
+}
+
+function verificarHoraVisible(X) {
+  assert.equal(X.horaVisible(datos({ cantidad: 1 }), disp({ stock_disponible: 0 })), false, 'sin stock');
+  assert.equal(X.horaVisible(datos({ cantidad: 3 }), disp({ stock_disponible: 2 })), false, 'cantidad > stock: lista de espera');
+  assert.equal(X.horaVisible(datos({ cantidad: 2 }), disp({ stock_disponible: 2 })), true, 'stock justo');
+  assert.equal(X.horaVisible(datos({ cantidad: 1 }), DISP), true);
+  assert.equal(X.horaVisible(datos({ cantidad: 1 }), disp({ acepta_pedidos: false })), false, 'cerrado');
+  assert.equal(X.horaVisible(datos({ cantidad: 1 }), null), false, 'sin disponibilidad');
+  assert.equal(X.horaVisible(datos({ cantidad: 1.5 }), DISP), false, 'cantidad no entera');
+  const ex = extrasDe({ hora_opcion: HORA_TARDE });
+  assert.equal(X.vistaExtras(datos({ cantidad: 3 }), ex, disp({ stock_disponible: 2 }), {}).mostrarHora, false);
+  assert.equal(X.vistaExtras(datos({ cantidad: 1 }), ex, disp({ stock_disponible: 0 }), {}).avisoHora, '');
+  assert.equal(X.componerNota(datos({ cantidad: 3, nota_cliente: 'x' }), ex, disp({ stock_disponible: 2 })), 'x');
+  assert.equal(X.vistaExtras(datos({ cantidad: 2 }), ex, disp({ stock_disponible: 2 }), {}).mostrarHora, true);
+}
+
+test('F16 extras: datos conserva sus 9 claves; extras va aparte', () => {
+  igual(claves(I.datosIniciales()), claves(DATOS));
+  assert.equal(Object.keys(I.datosIniciales()).length, 9);
+  assert.equal(Object.keys(I.conCampo(DATOS, 'lugar_otro', 'x')).length, 9, 'conCampo no agrega lugar_otro');
+  igual(I.extrasIniciales(), { lugar_otro: '', hora_opcion: '', hora_otra: '' });
+  igual(I.conExtra(I.extrasIniciales(), 'lugar_otro', 'Salón'), { lugar_otro: 'Salón', hora_opcion: '', hora_otra: '' });
+  igual(I.conExtra(extrasDe({ hora_otra: 'hoy' }), 'cantidad', 3), extrasDe({ hora_otra: 'hoy' }), 'campo ajeno');
+  igual(I.conExtra(null, 'hora_opcion', 5), extrasDe({}), 'valor no texto');
+  assert.equal(I.PUNTO_OTRO, 'Otro lugar');
+  igual(I.HORAS, ['Mañana (8 a. m. a 12 m.)', 'Mediodía (12 m. a 2 p. m.)', 'Tarde (2 a 6 p. m.)', 'Noche (6 a 8 p. m.)']);
+  assert.equal(I.HORA_OTRA, '__OTRA__');
+  for (const [entrada, salida] of [
+    ['  Salón \n  comunal | torre 3  ', 'Salón comunal / torre 3'], ['a||b', 'a//b'], ['\t\n ', ''], [null, ''], [5, ''],
+  ]) {
+    assert.equal(I.limpiarLibre(entrada), salida, JSON.stringify(entrada));
+  }
+});
+
+test('F16 componerNota: orden lugar | hora | nota; lo oculto no entra', () => {
+  const nada = extrasDe({});
+  // 1) nada
+  assert.equal(I.componerNota(enOtroLugar({ nota_cliente: '' }), nada, DISP_OTRO), '');
+  assert.equal(I.componerNota(datos({ nota_cliente: '   ' }), nada, DISP), '');
+  // 2) solo nota: exactamente la nota recortada (saltos internos se conservan)
+  assert.equal(I.componerNota(datos({ nota_cliente: '  sin canela \n ' }), nada, DISP), 'sin canela');
+  assert.equal(I.componerNota(datos({ nota_cliente: ' sin\ncanela | por favor ' }), nada, DISP), 'sin\ncanela | por favor');
+  // 3) solo lugar
+  assert.equal(I.componerNota(enOtroLugar({}), extrasDe({ lugar_otro: '  Salón \n comunal | torre 3  ' }), DISP_OTRO),
+    'Otro lugar: Salón comunal / torre 3');
+  // 4) solo hora
+  assert.equal(I.componerNota(datos({}), extrasDe({ hora_opcion: HORA_TARDE }), DISP), 'Hora de entrega: Tarde (2 a 6 p. m.)');
+  // 5) las tres
+  assert.equal(
+    I.componerNota(enOtroLugar({ nota_cliente: ' sin canela ' }), extrasDe({ lugar_otro: 'Salón  comunal', hora_opcion: HORA_NOCHE }), DISP_OTRO),
+    'Otro lugar: Salón comunal | Hora de entrega: Noche (6 a 8 p. m.) | sin canela'
+  );
+  // 6) hora OTRA (limpia espacios, saltos y '|')
+  assert.equal(I.componerNota(datos({}), extrasDe({ hora_opcion: '__OTRA__', hora_otra: ' hoy \n 6:30 | 7 ' }), DISP),
+    'Hora de entrega: hoy 6:30 / 7');
+  // 7) hora oculta por EN_ESPERA (3 vasos, quedan 2)
+  assert.equal(
+    I.componerNota(enOtroLugar({ cantidad: 3, nota_cliente: 'x' }), extrasDe({ lugar_otro: 'Salón', hora_opcion: HORA_TARDE }),
+      disp({ stock_disponible: 2, puntos_encuentro: ['Otro lugar'] })),
+    'Otro lugar: Salón | x'
+  );
+  // 8) lugar inactivo: el punto no es "Otro lugar" (o no está en la lista)
+  assert.equal(I.componerNota(enOtroLugar({ apto_torre: 'Parque', nota_cliente: 'x' }), extrasDe({ lugar_otro: 'Salón', hora_opcion: HORA_TARDE }), DISP_OTRO),
+    'Hora de entrega: Tarde (2 a 6 p. m.) | x');
+  assert.equal(I.componerNota(enOtroLugar({ nota_cliente: 'x' }), extrasDe({ lugar_otro: 'Salón' }), DISP), 'x');
+  assert.equal(I.componerNota(enOtroLugar({ entrega_tipo: 'RECOGER' }), extrasDe({ lugar_otro: 'Salón' }), DISP_OTRO), '');
+  // Hora OTRA vacía u opción desconocida: sin hora.
+  assert.equal(I.componerNota(datos({}), extrasDe({ hora_opcion: '__OTRA__', hora_otra: '   ' }), DISP), '');
+  assert.equal(I.componerNota(datos({}), extrasDe({ hora_opcion: 'Madrugada' }), DISP), '');
+  // '=1+1' sola va tal cual (el servidor la blinda).
+  assert.equal(I.componerNota(datos({ nota_cliente: '=1+1' }), nada, DISP), '=1+1');
+  // Con lugar u hora, la compuesta empieza por una de las dos etiquetas.
+  for (const [d, ex, dispo] of [
+    [enOtroLugar({ nota_cliente: '=1+1' }), extrasDe({ lugar_otro: '=SUMA(1)' }), DISP_OTRO],
+    [datos({ nota_cliente: '+57' }), extrasDe({ hora_opcion: '__OTRA__', hora_otra: '-5' }), DISP],
+    [datos({ nota_cliente: '@x' }), extrasDe({ hora_opcion: HORA_TARDE }), DISP],
+  ]) {
+    assert.match(I.componerNota(d, ex, dispo), /^(Otro lugar: |Hora de entrega: )/);
+  }
+
+  // armarPayload: extras opcional, siempre 10 campos.
+  const ex = extrasDe({ lugar_otro: 'Salón', hora_opcion: HORA_TARDE });
+  const p = I.armarPayload(enOtroLugar({ nota_cliente: ' sin canela ' }), DISP_OTRO, CLAVE, ex);
+  assert.equal(Object.keys(p).length, 10);
+  assert.equal(p.apto_torre, 'Otro lugar');
+  assert.equal(p.nota_cliente, 'Otro lugar: Salón | Hora de entrega: Tarde (2 a 6 p. m.) | sin canela');
+  assert.ok(!('lugar_otro' in p) && !('hora_opcion' in p) && !('hora_otra' in p));
+  const sinExtras = I.armarPayload(enOtroLugar({ nota_cliente: ' sin canela ' }), DISP_OTRO, CLAVE);
+  assert.equal(Object.keys(sinExtras).length, 10);
+  assert.equal(sinExtras.nota_cliente, 'sin canela');
+});
+
+test('F17 presupuesto de la nota: 200 en total con lugar y hora', () => {
+  verificarPresupuestoNota(I);
+});
+
+test('F17 validarExtras: lugar y hora escritos, límites y campos ocultos', () => {
+  const LUGAR_VACIO = 'Escribe cuál es el lugar (dentro del conjunto).';
+  const LUGAR_LARGO = 'El lugar puede tener hasta 40 caracteres.';
+  const HORA_VACIA = 'Escribe la hora o elige "Sin preferencia".';
+  const HORA_LARGA = 'La hora puede tener hasta 20 caracteres.';
+  const otra = (texto) => extrasDe({ hora_opcion: '__OTRA__', hora_otra: texto });
+
+  igual(I.validarExtras(enOtroLugar({}), extrasDe({ lugar_otro: '   ' }), DISP_OTRO), { ok: false, errores: { lugar_otro: LUGAR_VACIO } });
+  igual(I.validarExtras(enOtroLugar({}), extrasDe({ lugar_otro: 'L'.repeat(41) }), DISP_OTRO), { ok: false, errores: { lugar_otro: LUGAR_LARGO } });
+  igual(I.validarExtras(enOtroLugar({}), extrasDe({ lugar_otro: '  ' + 'L'.repeat(40) + '  ' }), DISP_OTRO), { ok: true, errores: {} });
+  igual(I.validarExtras(datos({}), otra(' \n '), DISP), { ok: false, errores: { hora_otra: HORA_VACIA } });
+  igual(I.validarExtras(datos({}), otra('H'.repeat(21)), DISP), { ok: false, errores: { hora_otra: HORA_LARGA } });
+  igual(I.validarExtras(datos({}), otra(' ' + 'H'.repeat(20) + ' '), DISP), { ok: true, errores: {} });
+
+  // Ocultos: no se validan.
+  igual(I.validarExtras(enOtroLugar({ apto_torre: 'Parque' }), extrasDe({ lugar_otro: 'L'.repeat(100) }), DISP_OTRO), { ok: true, errores: {} });
+  igual(I.validarExtras(enOtroLugar({}), extrasDe({ lugar_otro: '' }), DISP), { ok: true, errores: {} }, '"Otro lugar" no está en la lista');
+  igual(I.validarExtras(datos({ cantidad: 3 }), otra(''), disp({ stock_disponible: 2 })), { ok: true, errores: {} }, 'hora oculta');
+  igual(I.validarExtras(datos({}), extrasDe({ hora_opcion: HORA_TARDE, hora_otra: 'H'.repeat(50) }), DISP), { ok: true, errores: {} });
+
+  // validarTodo junta ambos; "Otro lugar" fuera de la lista lo rechaza validar.
+  const todo = I.validarTodo(enOtroLugar({ telefono: '300' }), extrasDe({ lugar_otro: '' }), DISP_OTRO);
+  igual(claves(todo.errores), ['lugar_otro', 'telefono']);
+  assert.equal(I.validarTodo(enOtroLugar({}), extrasDe({ lugar_otro: 'Salón' }), DISP).errores.apto_torre, 'Elige un punto de encuentro.');
+  igual(I.validarTodo(enOtroLugar({ cantidad: 3 }), extrasDe({ lugar_otro: 'Salón' }), disp({ stock_disponible: 2, puntos_encuentro: ['Otro lugar'] })),
+    { ok: true, errores: {}, excedeStock: true, pedirSolo: 2 });
+});
+
+test('F18 visibilidad de hora y de "Otro lugar"', () => {
+  verificarHoraVisible(I);
+  const ex = extrasDe({ hora_opcion: '__OTRA__' });
+  const nada = { mostrarLugarOtro: false, mostrarHora: false, mostrarHoraOtra: false, avisoHora: '', ayudaNota: '' };
+
+  let vx = I.vistaExtras(enOtroLugar({}), ex, DISP_OTRO, {});
+  assert.equal(vx.mostrarLugarOtro, true);
+  assert.equal(vx.mostrarHora, true);
+  assert.equal(vx.mostrarHoraOtra, true);
+  assert.equal(vx.avisoHora, 'Es solo una hora aproximada para coordinar. Tu vaso se aparta 30 minutos: paga o confirma antes de que termine.');
+  assert.equal(I.vistaExtras(datos({}), ex, disp({ ttl_reserva_min: 45 }), {}).avisoHora,
+    'Es solo una hora aproximada para coordinar. Tu vaso se aparta 45 minutos: paga o confirma antes de que termine.');
+  for (const ttl of ['45', 0, -1, null]) {
+    assert.match(I.vistaExtras(datos({}), ex, disp({ ttl_reserva_min: ttl }), {}).avisoHora, /se aparta 30 minutos/, String(ttl));
+  }
+  assert.equal(I.vistaExtras(datos({}), extrasDe({ hora_opcion: HORA_TARDE }), DISP, {}).mostrarHoraOtra, false);
+
+  // "Otro lugar" solo con PUNTO_ENCUENTRO + "Otro lugar" elegido + presente en puntos_encuentro.
+  assert.equal(I.vistaExtras(enOtroLugar({ apto_torre: ' Otro lugar ' }), ex, DISP_OTRO, {}).mostrarLugarOtro, true);
+  assert.equal(I.vistaExtras(enOtroLugar({}), ex, DISP, {}).mostrarLugarOtro, false);
+  assert.equal(I.vistaExtras(enOtroLugar({ apto_torre: 'Parque' }), ex, DISP_OTRO, {}).mostrarLugarOtro, false);
+  assert.equal(I.vistaExtras(enOtroLugar({ entrega_tipo: 'APARTAMENTO' }), ex, DISP_OTRO, {}).mostrarLugarOtro, false);
+  assert.equal(I.lugarActivo(enOtroLugar({}), DISP_OTRO), true);
+  assert.equal(I.lugarActivo(enOtroLugar({}), disp({ puntos_encuentro: [] })), false);
+
+  // El cliente no inyecta "Otro lugar": solo si viene en puntos_encuentro.
+  assert.ok(!I.vistaFormulario(enOtroLugar({}), DISP, false, false, {}).opcionesPunto.includes('Otro lugar'));
+  assert.ok(I.vistaFormulario(enOtroLugar({}), DISP_OTRO, false, false, {}).opcionesPunto.includes('Otro lugar'));
+  assert.equal(I.etiquetaPunto('Otro lugar'), 'Otro lugar (solo dentro del conjunto)');
+  assert.equal(I.etiquetaPunto('Parque'), 'Parque');
+
+  // puntos_encuentro vacío: sin grupo de punto ni caja de lugar.
+  const sinPuntos = disp({ puntos_encuentro: [] });
+  const vf = I.vistaFormulario(datos({}), sinPuntos, false, false, {});
+  assert.equal(vf.mostrarOpcionPunto, false);
+  igual(vf.opcionesPunto, []);
+  assert.equal(I.vistaExtras(enOtroLugar({}), ex, sinPuntos, {}).mostrarLugarOtro, false);
+
+  // Con pendiente o recibo: todo oculto.
+  igual(I.vistaExtras(enOtroLugar({}), ex, DISP_OTRO, { pendiente: PENDIENTE }), nada);
+  igual(I.vistaExtras(enOtroLugar({}), ex, DISP_OTRO, { recibo: RECIBO }), nada);
+});
+
+test('F18 estática: caja de otro lugar, select de hora y errores nuevos', () => {
+  assert.match(HTML, /<div id="campo-lugar-otro" class="subcampo" hidden>\s*<label for="lugar-otro">¿Cuál lugar\?<\/label>/);
+  assert.match(HTML, /<p id="ayuda-lugar-otro" class="ayuda">Solo dentro del conjunto\.<\/p>/);
+  assert.match(HTML, /<p id="error-lugar_otro" class="error-campo" hidden><\/p>/);
+  assert.match(HTML, /<label for="hora">Hora aproximada \(opcional\)<\/label>/);
+  assert.match(HTML, /<label for="hora-otra">Escribe la hora<\/label>/);
+  assert.match(HTML, /placeholder="Ej\.: hoy 6:30 p\. m\."/);
+  assert.match(HTML, /<p id="error-hora_otra" class="error-campo" hidden><\/p>/);
+  assert.match(HTML, /<p id="ayuda-nota" class="ayuda" hidden><\/p>/);
+  assert.equal(I.TEXTOS.horaSinPreferencia, 'Sin preferencia (coordinamos contigo)');
+  assert.equal(I.TEXTOS.horaOtra, 'Otra hora (escríbela)');
+  // Opciones desde HORAS con textContent; el value del punto sigue siendo el punto.
+  assert.match(DOM, /for \(var i = 0; i < I\.HORAS\.length; i\+\+\) agregarOpcion\(el\.hora, I\.HORAS\[i\], I\.HORAS\[i\]\);/);
+  assert.match(DOM, /agregarOpcion\(el\.hora, I\.HORA_OTRA, I\.TEXTOS\.horaOtra\);/);
+  assert.match(DOM, /o\.value = opciones\[i\];\s*o\.textContent = I\.etiquetaPunto\(opciones\[i\]\);/);
+  assert.match(DOM, /var CAMPOS_ERROR = \[[^\]]*'apto_torre', 'lugar_otro', 'hora_otra', 'metodo_previsto'/);
+  assert.match(DOM, /lugar_otro: el\.lugarOtro,\s*hora_otra: el\.horaOtra,/);
+  // El DOM valida siempre con validarTodo y envía extras en armarPayload.
+  assert.ok(!/I\.validar\(/.test(DOM), 'el DOM ya no llama a I.validar');
+  assert.equal((DOM.match(/I\.validarTodo\(datos, extras, disp\.datos\)/g) || []).length, 2);
+  assert.match(DOM, /I\.armarPayload\(datos, disp\.datos, clave, extras\)/);
+});
+
+test('F19 privacidad: recibo y WhatsApp sin lugar ni hora', () => {
+  const LUGAR = 'Salón comunal torre 3';
+  const HORA = 'hoy 6:30 p. m.';
+  const ex = extrasDe({ lugar_otro: LUGAR, hora_opcion: '__OTRA__', hora_otra: HORA });
+  const pago = I.armarPayload(enOtroLugar({ nota_cliente: 'timbre' }), DISP_OTRO, CLAVE, ex);
+  assert.equal(pago.nota_cliente, 'Otro lugar: ' + LUGAR + ' | Hora de entrega: ' + HORA + ' | timbre');
+  const r = I.aplicarRespuesta({ pendiente: { payload: pago, guardado_en: T_21_00 } }, {
+    respuesta: RESPUESTA_OK, clave: CLAVE, intento: 1, intentoVigente: 1, ttlMin: 30,
+  });
+  assert.equal(r.efecto, 'RECIBO');
+  igual(claves(r.guardado.recibo), CAMPOS_RECIBO);
+  const textos = [
+    JSON.stringify(r.guardado),
+    I.serializarGuardado(r.guardado),
+    I.textoWhatsapp(r.guardado.recibo),
+    decodeURIComponent(I.enlaceWhatsapp('573109998877', I.textoWhatsapp(r.guardado.recibo))),
+    I.TEXTOS.waCerrado,
+    I.textoWhatsapp(null),
+  ];
+  for (const t of textos) {
+    for (const privado of [LUGAR, HORA, 'Otro lugar', 'Hora de entrega', 'timbre', 'Ana', '3001234567']) {
+      assert.ok(!t.includes(privado), privado + ' en ' + t);
+    }
+  }
+
+  // Párrafo de entrega en el recibo: aparte de mensajesRecibo.
+  const PLAZO = 'Ese plazo es solo para pagar o confirmar. Te contactamos para acordar la hora y el lugar de entrega.';
+  assert.equal(I.avisoEntregaRecibo('NUEVO_LLAVE'), PLAZO);
+  assert.equal(I.avisoEntregaRecibo('NUEVO_EFECTIVO'), PLAZO);
+  assert.equal(I.avisoEntregaRecibo('CONFIRMADO'), 'Te contactamos para acordar la hora y el lugar de entrega.');
+  assert.equal(I.avisoEntregaRecibo('EN_ESPERA'), 'Cuando haya vasos te contactamos para acordar la entrega.');
+  for (const tipo of ['CANCELADO', 'ENTREGADO', 'NUEVO_VENCIDO', 'DESCONOCIDO', '', null]) {
+    assert.equal(I.avisoEntregaRecibo(tipo), '', String(tipo));
+  }
+  assert.match(HTML, /<div id="recibo-estado" class="caja caja-aviso" role="status"><\/div>\s*<p id="recibo-entrega" hidden><\/p>/);
+  assert.match(DOM, /var entrega = I\.avisoEntregaRecibo\(vr\.tipo\);/);
+});
+
+// --------------------------------------------------------------------------
 // Roturas: cada una se aplica a una copia en memoria del script logica
 // (los archivos no se tocan) y la verificación correspondiente debe fallar.
 // --------------------------------------------------------------------------
@@ -1122,6 +1619,34 @@ const ROTURAS = [
     buscar: 'var vista = vistaPrincipal(guardado);',
     poner: "var vista = estadoDisponibilidad(disponibilidad, cargando, fallo) === 'CERRADO' ? 'CERRADO' : vistaPrincipal(guardado);",
     verificar: verificarPrioridad,
+  },
+  {
+    prueba: 'F13',
+    nombre: 'plural con 1 vaso disponible',
+    buscar: 'if (stock === 1)',
+    poner: 'if (stock === 0)',
+    verificar: verificarSingular,
+  },
+  {
+    prueba: 'F14',
+    nombre: 'celular OK por formato de 10 dígitos en vez de normalizarTelefono',
+    buscar: 'normalizarTelefono(texto) !== null',
+    poner: '/^\\d{10}$/.test(texto)',
+    verificar: verificarTelefono,
+  },
+  {
+    prueba: 'F17',
+    nombre: 'presupuesto de la nota con 250 en vez de 200',
+    buscar: 'var disponible = 200 - (base.length + (base ? 3 : 0));',
+    poner: 'var disponible = 250 - (base.length + (base ? 3 : 0));',
+    verificar: verificarPresupuestoNota,
+  },
+  {
+    prueba: 'F18',
+    nombre: 'hora visible sin mirar el stock',
+    buscar: 'return conStock && esEntero(d.cantidad) && d.cantidad <= stockDe(disponibilidad);',
+    poner: 'return true;',
+    verificar: verificarHoraVisible,
   },
 ];
 

@@ -67,7 +67,7 @@ function telegramTextoPedido_(fila) {
   if (!telegramVacio_(fila.apto_torre)) lineas.push('Lugar: ' + telegramTxt_(fila.apto_torre));
   if (!telegramVacio_(fila.metodo_previsto)) lineas.push('Metodo: ' + telegramTxt_(fila.metodo_previsto));
   if (!telegramVacio_(fila.nota_cliente)) lineas.push('Nota: ' + telegramTxt_(fila.nota_cliente));
-  if (!telegramVacio_(fila.total_calculado_cop)) lineas.push('Total: ' + telegramTxt_(fila.total_calculado_cop));
+  if (!telegramVacio_(fila.total_calculado_cop)) lineas.push('Total: ' + telegramCOP_(fila.total_calculado_cop));
   return lineas.join('\n');
 }
 
@@ -80,4 +80,19 @@ function telegramVacio_(v) {
 function telegramTxt_(v) {
   if (v === null || v === undefined) return '';
   return (typeof v === 'string') ? v.trim() : String(v);
+}
+
+// Pesos sin decimales con punto de miles: 10000 -> "$10.000". Sin toLocaleString
+// (depende del entorno). Lo que no sea un número finito se imprime como texto.
+function telegramCOP_(v) {
+  if (typeof v !== 'number' || !isFinite(v)) return telegramTxt_(v);
+  var n = Math.round(v);
+  var signo = n < 0 ? '-' : '';
+  var cifras = String(n < 0 ? -n : n);
+  var grupos = '';
+  while (cifras.length > 3) {
+    grupos = '.' + cifras.slice(cifras.length - 3) + grupos;
+    cifras = cifras.slice(0, cifras.length - 3);
+  }
+  return signo + '$' + cifras + grupos;
 }
