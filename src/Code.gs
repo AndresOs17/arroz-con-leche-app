@@ -35,7 +35,9 @@ function doGet(e) {
       '<body><p>Arroz con leche: pantalla en preparación.</p></body></html>'
     );
   }
+  
   salida.addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  salida.setTitle('Arroz con leche de la tía');
   return salida;
 }
 

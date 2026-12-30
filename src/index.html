@@ -1,0 +1,1577 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Arroz con leche de la tía</title>
+<style>
+:root { color-scheme: light; }
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: #FBF6EE;
+  color: #2E1F17;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
+}
+[hidden] { display: none !important; }
+.pagina { width: 100%; max-width: 480px; margin: 0 auto; padding: 16px 16px 40px; }
+.titulo { font-family: Georgia, "Times New Roman", serif; font-size: 28px; line-height: 1.2; margin: 8px 0 4px; overflow-wrap: anywhere; }
+.producto { margin: 0; color: #6B5548; overflow-wrap: anywhere; }
+.precio { margin: 4px 0 0; font-size: 20px; font-weight: 700; }
+h2 { font-family: Georgia, "Times New Roman", serif; font-size: 22px; margin: 0 0 12px; }
+p { margin: 0 0 8px; overflow-wrap: anywhere; }
+p:last-child { margin-bottom: 0; }
+.tarjeta { background: #FFFFFF; border: 1px solid #D9C7B4; border-radius: 12px; padding: 16px; margin: 16px 0; }
+.caja { border-radius: 10px; padding: 12px 14px; margin: 12px 0; overflow-wrap: anywhere; }
+.caja-aviso { background: #FFF0CC; color: #5C3D00; }
+.caja-error { background: #FDECEC; color: #9B1C1C; }
+.caja-exito { background: #E8F1E9; color: #2F5D3A; }
+.secundario { color: #6B5548; }
+.fuerte { font-weight: 700; }
+.campos { margin: 0; padding: 0; border: 0; min-width: 0; }
+.campo { margin: 0 0 18px; padding: 0; border: 0; min-width: 0; }
+label, .etiqueta, legend { display: block; font-weight: 600; margin: 0 0 6px; padding: 0; }
+.ayuda { margin: 6px 0 0; color: #6B5548; font-size: 15px; }
+input[type="text"], input[type="tel"], select, textarea {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-height: 48px;
+  padding: 12px;
+  font: inherit;
+  font-size: 16px;
+  color: #2E1F17;
+  background: #FFFFFF;
+  border: 1px solid #D9C7B4;
+  border-radius: 10px;
+}
+textarea { min-height: 96px; resize: vertical; }
+input:disabled, select:disabled, textarea:disabled { background: #FBF6EE; color: #6B5548; }
+input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible { outline: 3px solid #A4461F; outline-offset: 2px; }
+[aria-invalid="true"] { border-color: #9B1C1C; }
+.error-campo { margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; background: #FDECEC; color: #9B1C1C; font-size: 15px; }
+.subcampo { margin: 10px 0 0; }
+.opcion {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  margin: 0 0 8px;
+  padding: 10px 12px;
+  font-weight: 400;
+  background: #FFFFFF;
+  border: 1px solid #D9C7B4;
+  border-radius: 10px;
+}
+.opcion:has(input:checked) { border-color: #A4461F; }
+.opcion input { width: 22px; height: 22px; margin: 0; flex: 0 0 auto; accent-color: #A4461F; }
+.contador { display: flex; align-items: center; gap: 14px; }
+.contador output { min-width: 2ch; font-size: 22px; font-weight: 700; text-align: center; }
+.boton-contador {
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  padding: 0;
+  font: inherit;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1;
+  color: #A4461F;
+  background: #FFFFFF;
+  border: 2px solid #A4461F;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.boton-contador:active { background: #FBF6EE; color: #83360F; border-color: #83360F; }
+.boton-contador:disabled { opacity: 0.4; cursor: not-allowed; }
+.boton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 48px;
+  margin: 12px 0 0;
+  padding: 12px 16px;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+  color: #FFFFFF;
+  background: #A4461F;
+  border: 2px solid #A4461F;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.boton:active { background: #83360F; border-color: #83360F; }
+.boton-secundario { color: #A4461F; background: #FFFFFF; }
+.boton-secundario:active { color: #83360F; background: #FBF6EE; border-color: #83360F; }
+.boton:disabled { opacity: 0.55; cursor: not-allowed; }
+.datos-recibo { margin: 0 0 12px; }
+.datos-recibo div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid #D9C7B4; }
+.datos-recibo dt { color: #6B5548; }
+.datos-recibo dd { margin: 0; min-width: 0; font-weight: 700; text-align: right; overflow-wrap: anywhere; }
+.llave-bloque { margin: 12px 0; padding: 12px; background: #FBF6EE; border: 1px solid #D9C7B4; border-radius: 10px; }
+.llave { margin: 4px 0; font-size: 20px; font-weight: 700; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
+.total { margin: 12px 0 0; font-size: 20px; font-weight: 700; }
+.trampa { position: absolute; left: -10000px; top: 0; width: 1px; height: 1px; overflow: hidden; }
+</style>
+</head>
+<body>
+<main class="pagina">
+  <header class="encabezado">
+    <!-- Foto del producto: va aquí solo cuando exista una foto real. Sin foto no se reserva espacio. -->
+    <h1 id="titulo" class="titulo" hidden></h1>
+    <p id="producto" class="producto" hidden></p>
+    <p id="precio" class="precio" hidden></p>
+  </header>
+
+  <div id="aviso-actualizar" class="caja caja-aviso" role="status" hidden>
+    <p>No pudimos actualizar</p>
+    <button type="button" id="reintentar-actualizar" class="boton boton-secundario">Reintentar</button>
+  </div>
+
+  <section id="carga" class="tarjeta" aria-live="polite" hidden>
+    <p id="carga-texto"></p>
+    <button type="button" id="reintentar-carga" class="boton boton-secundario" hidden>Reintentar</button>
+  </section>
+
+  <section id="cerrado" class="caja caja-aviso" role="status" hidden>
+    <p class="fuerte">Por ahora no estamos recibiendo pedidos</p>
+    <p id="proxima-tanda" hidden></p>
+    <div id="cerrado-wa"></div>
+  </section>
+
+  <section id="recibo" class="tarjeta" aria-labelledby="recibo-titulo" hidden>
+    <h2 id="recibo-titulo">Tu pedido</h2>
+    <p id="recibo-guardado" class="caja caja-aviso" hidden>Guardado: el estado puede haber cambiado</p>
+    <dl class="datos-recibo">
+      <div><dt>Pedido</dt><dd id="recibo-id"></dd></div>
+      <div><dt>Detalle</dt><dd id="recibo-resumen"></dd></div>
+      <div><dt>Total</dt><dd id="recibo-total"></dd></div>
+    </dl>
+    <div id="llave-bloque" class="llave-bloque" hidden>
+      <p class="etiqueta">Llave para pagar</p>
+      <p id="llave" class="llave"></p>
+      <p id="titular" class="secundario" hidden></p>
+      <button type="button" id="copiar" class="boton boton-secundario">Copiar</button>
+      <p id="copiar-estado" class="secundario" aria-live="polite"></p>
+    </div>
+    <div id="llave-alterna" class="caja caja-aviso" hidden>
+      <p id="llave-alterna-texto"></p>
+      <button type="button" id="llave-reintentar" class="boton boton-secundario" hidden>Reintentar</button>
+    </div>
+    <div id="recibo-estado" class="caja caja-aviso" role="status"></div>
+    <div id="recibo-wa"></div>
+    <button type="button" id="otro-pedido" class="boton boton-secundario" aria-expanded="false" aria-controls="otro-confirmar">Hacer otro pedido</button>
+    <div id="otro-confirmar" class="caja caja-aviso" hidden>
+      <p>Si borras este recibo no podrás volver a verlo. Solo puede haber un pedido web activo por teléfono.</p>
+      <button type="button" id="otro-borrar" class="boton boton-secundario">Sí, borrar y pedir otra vez</button>
+    </div>
+  </section>
+
+  <form id="formulario" class="tarjeta" novalidate hidden>
+    <div id="ajustes" class="caja caja-aviso" role="status" hidden></div>
+
+    <fieldset id="campos" class="campos">
+      <div class="campo">
+        <span class="etiqueta" id="vasos-etiqueta">Vasos</span>
+        <div class="contador" role="group" aria-labelledby="vasos-etiqueta">
+          <button type="button" id="vasos-menos" class="boton-contador" aria-label="Quitar un vaso">−</button>
+          <output id="vasos" aria-live="polite">1</output>
+          <button type="button" id="vasos-mas" class="boton-contador" aria-label="Agregar un vaso">+</button>
+        </div>
+        <p id="error-cantidad" class="error-campo" hidden></p>
+      </div>
+
+      <div id="aviso-stock" class="caja caja-aviso" role="status" hidden>
+        <p id="aviso-stock-texto"></p>
+        <button type="button" id="pedir-solo" class="boton boton-secundario" hidden></button>
+      </div>
+
+      <div id="campo-pasas" class="campo" hidden>
+        <span class="etiqueta" id="pasas-etiqueta">Vasos con pasas</span>
+        <div class="contador" role="group" aria-labelledby="pasas-etiqueta">
+          <button type="button" id="pasas-menos" class="boton-contador" aria-label="Quitar pasas a un vaso">−</button>
+          <output id="pasas" aria-live="polite">0</output>
+          <button type="button" id="pasas-mas" class="boton-contador" aria-label="Agregar pasas a un vaso">+</button>
+        </div>
+        <p id="error-cantidad_con_pasas" class="error-campo" hidden></p>
+      </div>
+
+      <div class="campo">
+        <label for="nombre">Tu nombre</label>
+        <input id="nombre" name="cliente_nombre" type="text" autocomplete="name" aria-describedby="error-cliente_nombre">
+        <p id="error-cliente_nombre" class="error-campo" hidden></p>
+      </div>
+
+      <div class="campo">
+        <label for="telefono">Celular</label>
+        <input id="telefono" name="telefono" type="tel" inputmode="tel" autocomplete="tel-national" aria-describedby="ayuda-telefono error-telefono">
+        <p id="ayuda-telefono" class="ayuda">10 dígitos, empieza por 3</p>
+        <p id="error-telefono" class="error-campo" hidden></p>
+      </div>
+
+      <fieldset class="campo">
+        <legend>Entrega</legend>
+        <label class="opcion"><input type="radio" name="entrega_tipo" value="RECOGER" checked> Recoger</label>
+        <label class="opcion"><input type="radio" name="entrega_tipo" value="APARTAMENTO"> Apartamento</label>
+        <label id="opcion-punto" class="opcion" hidden><input type="radio" name="entrega_tipo" value="PUNTO_ENCUENTRO"> Punto de encuentro</label>
+        <p id="error-entrega_tipo" class="error-campo" hidden></p>
+        <div id="campo-apto" class="subcampo" hidden>
+          <label for="apto">Apartamento y torre</label>
+          <input id="apto" name="apto_torre" type="text" autocomplete="off" aria-describedby="error-apto_torre">
+        </div>
+        <div id="campo-punto" class="subcampo" hidden>
+          <label for="punto">Punto de encuentro</label>
+          <select id="punto" aria-describedby="error-apto_torre"><option value="">Elige un punto</option></select>
+        </div>
+        <p id="error-apto_torre" class="error-campo" hidden></p>
+      </fieldset>
+
+      <fieldset class="campo">
+        <legend>Pago</legend>
+        <label class="opcion"><input type="radio" name="metodo_previsto" value="EFECTIVO" checked> Efectivo</label>
+        <label id="opcion-llave" class="opcion" hidden><input type="radio" name="metodo_previsto" value="LLAVE"> Transferencia con llave</label>
+        <p id="error-metodo_previsto" class="error-campo" hidden></p>
+      </fieldset>
+
+      <div class="campo">
+        <label for="nota">Nota (opcional)</label>
+        <textarea id="nota" name="nota_cliente" rows="3" aria-describedby="error-nota_cliente"></textarea>
+        <p id="error-nota_cliente" class="error-campo" hidden></p>
+      </div>
+    </fieldset>
+
+    <div class="trampa" aria-hidden="true">
+      <input name="campo_extra" type="text" autocomplete="off" data-lpignore="true" tabindex="-1" aria-hidden="true">
+    </div>
+
+    <p id="aviso-datos" class="secundario" hidden></p>
+    <p id="total" class="total" hidden></p>
+
+    <div id="envio" class="caja caja-aviso" role="status" hidden>
+      <p id="envio-texto"></p>
+      <button type="button" id="reintentar-envio" class="boton" hidden>Reintentar envío</button>
+      <div id="envio-wa"></div>
+    </div>
+
+    <button type="submit" id="enviar" class="boton">Enviar pedido</button>
+  </form>
+</main>
+
+<script id="logica">
+'use strict';
+const Interfaz = (function () {
+  var ENTREGAS = ['RECOGER', 'APARTAMENTO', 'PUNTO_ENCUENTRO'];
+  var METODOS = ['EFECTIVO', 'LLAVE'];
+  var CAMPOS_DATOS = ['cliente_nombre', 'telefono', 'entrega_tipo', 'apto_torre', 'cantidad', 'cantidad_con_pasas', 'metodo_previsto', 'nota_cliente', 'campo_extra'];
+  var TEXTOS_OCULTABLES = ['llave_pago', 'titular_llave', 'whatsapp_contacto', 'proxima_tanda_texto', 'msg_aviso_datos', 'nombre_venta', 'producto_nombre'];
+  var MAX_VASOS_DEFECTO = 4;
+  var MINUTO_MS = 60000;
+  var HORA_MS = 3600000;
+  var LIMITE_PENDIENTE_MS = 6 * HORA_MS;
+  var LIMITE_RECIBO_MS = 48 * HORA_MS;
+  var RE_CLAVE = /^[A-Za-z0-9][A-Za-z0-9-]{15,63}$/;
+  var RE_ISO = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(Z|[+-]\d{2}:\d{2})$/;
+
+  var TEXTOS = {
+    cerrado: 'Por ahora no estamos recibiendo pedidos',
+    sinStock: 'No hay vasos disponibles ahora. No se aparta vaso ni se paga todavía.',
+    botonEnviar: 'Enviar pedido',
+    botonEspera: 'Anotarme en lista de espera',
+    enviando: 'Enviando tu pedido…',
+    fallo: 'Tu pedido puede haber quedado registrado. Reintentar no lo duplica.',
+    rechazoGenerico: 'No pudimos registrar tu pedido',
+    navegador: 'Tu navegador no permite enviar el pedido. Escríbenos por WhatsApp',
+    guardado: 'Guardado: el estado puede haber cambiado',
+    buscanos: 'Búscanos para confirmar',
+    botonWhatsapp: 'Escribir por WhatsApp',
+    waGenerico: 'Hola, tengo una consulta sobre mi pedido de arroz con leche',
+    cargando: 'Cargando…',
+    falloCarga: 'No pudimos cargar la información.',
+    noActualizar: 'No pudimos actualizar',
+    pedirDatos: 'Pídenos los datos por WhatsApp',
+    cargandoPago: 'Cargando datos de pago',
+    falloPago: 'No pudimos cargar los datos de pago.',
+    avisoBorrar: 'Si borras este recibo no podrás volver a verlo. Solo puede haber un pedido web activo por teléfono.',
+    confirmarBorrar: 'Sí, borrar y pedir otra vez',
+    copiado: 'Llave copiada',
+    copiarManual: 'Mantén presionada la llave para copiarla',
+    esperaInfo: 'Espera a que cargue la información.',
+    elegirPunto: 'Elige un punto'
+  };
+
+  // ---------------------------------------------------------------
+  // Utilidades privadas
+  // ---------------------------------------------------------------
+
+  function esObjeto(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
+  function esNumero(v) { return typeof v === 'number' && isFinite(v); }
+  function esEntero(v) { return esNumero(v) && Math.floor(v) === v; }
+  function recortar(v) { return typeof v === 'string' ? v.trim() : ''; }
+  function textoNoVacio(v) { return typeof v === 'string' && v.trim() !== ''; }
+
+  function clonar(v) {
+    var i, k, salida;
+    if (Array.isArray(v)) {
+      salida = [];
+      for (i = 0; i < v.length; i++) salida.push(clonar(v[i]));
+      return salida;
+    }
+    if (esObjeto(v)) {
+      salida = {};
+      for (k in v) {
+        if (Object.prototype.hasOwnProperty.call(v, k)) salida[k] = clonar(v[k]);
+      }
+      return salida;
+    }
+    return v;
+  }
+
+  function copiarDatos(datos) {
+    var o = esObjeto(datos) ? datos : {};
+    var r = {};
+    for (var i = 0; i < CAMPOS_DATOS.length; i++) r[CAMPOS_DATOS[i]] = o[CAMPOS_DATOS[i]];
+    return r;
+  }
+
+  function disponibilidadValida(d) {
+    return esObjeto(d) && typeof d.acepta_pedidos === 'boolean';
+  }
+
+  function maxVasos(d) {
+    var v = esObjeto(d) ? d.max_vasos_por_pedido : null;
+    return esEntero(v) && v >= 1 ? v : MAX_VASOS_DEFECTO;
+  }
+
+  function stockDe(d) {
+    return esObjeto(d) && esNumero(d.stock_disponible) ? d.stock_disponible : 0;
+  }
+
+  function precioValido(d) {
+    return esObjeto(d) && esNumero(d.precio_cop) && d.precio_cop > 0;
+  }
+
+  // Misma limpieza que el servidor: recorta, sin vacíos, sin repetidos ni de más de 30.
+  function puntosDe(d) {
+    var lista = esObjeto(d) && Array.isArray(d.puntos_encuentro) ? d.puntos_encuentro : [];
+    var salida = [];
+    for (var i = 0; i < lista.length; i++) {
+      var t = recortar(lista[i]);
+      if (t.length < 1 || t.length > 30 || salida.indexOf(t) >= 0) continue;
+      salida.push(t);
+    }
+    return salida;
+  }
+
+  function claveValida(c) {
+    return typeof c === 'string' && RE_CLAVE.test(c) && c.indexOf('VR-') !== 0;
+  }
+
+  // Texto ISO con zona (Z u offset) y fecha real del calendario -> ms; si no, null.
+  function isoAMs(texto) {
+    if (typeof texto !== 'string') return null;
+    var m = RE_ISO.exec(texto);
+    if (!m) return null;
+    var anio = Number(m[1]);
+    var mes = Number(m[2]);
+    var dia = Number(m[3]);
+    var hora = Number(m[4]);
+    var minuto = Number(m[5]);
+    var segundo = m[6] ? Number(m[6]) : 0;
+    var milis = m[7] ? Number((m[7] + '00').slice(0, 3)) : 0;
+    if (mes < 1 || mes > 12 || hora > 23 || minuto > 59 || segundo > 59) return null;
+    var base = Date.UTC(anio, mes - 1, dia);
+    var fecha = new Date(base);
+    if (fecha.getUTCFullYear() !== anio || fecha.getUTCMonth() !== mes - 1 || fecha.getUTCDate() !== dia) return null;
+    var desfase = 0;
+    if (m[8] !== 'Z') {
+      var horasZona = Number(m[8].slice(1, 3));
+      var minutosZona = Number(m[8].slice(4, 6));
+      if (horasZona > 23 || minutosZona > 59) return null;
+      desfase = (horasZona * 60 + minutosZona) * MINUTO_MS * (m[8].charAt(0) === '-' ? -1 : 1);
+    }
+    var ms = base + ((hora * 60 + minuto) * 60 + segundo) * 1000 + milis - desfase;
+    return esNumero(ms) ? ms : null;
+  }
+
+  function limpiarRecibo(r) {
+    if (!esObjeto(r)) return null;
+    if (!textoNoVacio(r.pedido_id) || !textoNoVacio(r.estado_pedido)) return null;
+    if (!esNumero(r.total_calculado_cop) || !(r.total_calculado_cop > 0)) return null;
+    if (!(r.reservado_hasta === null || typeof r.reservado_hasta === 'string')) return null;
+    if (typeof r.resumen !== 'string') return null;
+    if (METODOS.indexOf(r.metodo_previsto) < 0) return null;
+    if (!esNumero(r.guardado_en)) return null;
+    if (!(r.vence_local === null || esNumero(r.vence_local))) return null;
+    return {
+      pedido_id: r.pedido_id,
+      estado_pedido: r.estado_pedido,
+      total_calculado_cop: r.total_calculado_cop,
+      reservado_hasta: r.reservado_hasta,
+      resumen: r.resumen,
+      metodo_previsto: r.metodo_previsto,
+      guardado_en: r.guardado_en,
+      vence_local: r.vence_local
+    };
+  }
+
+  // Sin tope de vasos: depurar no recibe Config.
+  function limpiarPayload(p) {
+    if (!esObjeto(p)) return null;
+    if (typeof p.website_trap !== 'string') return null;
+    if (!claveValida(p.idempotency_key)) return null;
+    if (typeof p.cliente_nombre !== 'string') return null;
+    var nombre = p.cliente_nombre.trim();
+    if (nombre.length < 2 || nombre.length > 60) return null;
+    if (typeof p.telefono !== 'string' || !/^3\d{9}$/.test(p.telefono)) return null;
+    if (ENTREGAS.indexOf(p.entrega_tipo) < 0) return null;
+    if (typeof p.apto_torre !== 'string') return null;
+    var apto = p.apto_torre.trim();
+    if (p.entrega_tipo === 'RECOGER') {
+      if (apto !== '') return null;
+    } else if (apto.length < 1 || apto.length > 30) {
+      return null;
+    }
+    if (!esEntero(p.cantidad) || p.cantidad < 1) return null;
+    if (!esEntero(p.cantidad_con_pasas) || p.cantidad_con_pasas < 0 || p.cantidad_con_pasas > p.cantidad) return null;
+    if (METODOS.indexOf(p.metodo_previsto) < 0) return null;
+    if (typeof p.nota_cliente !== 'string' || p.nota_cliente.trim().length > 200) return null;
+    return {
+      website_trap: p.website_trap,
+      idempotency_key: p.idempotency_key,
+      cliente_nombre: p.cliente_nombre,
+      telefono: p.telefono,
+      entrega_tipo: p.entrega_tipo,
+      apto_torre: p.apto_torre,
+      cantidad: p.cantidad,
+      cantidad_con_pasas: p.cantidad_con_pasas,
+      metodo_previsto: p.metodo_previsto,
+      nota_cliente: p.nota_cliente
+    };
+  }
+
+  function limpiarPendiente(p) {
+    if (!esObjeto(p) || !esNumero(p.guardado_en)) return null;
+    var payload = limpiarPayload(p.payload);
+    if (!payload) return null;
+    return { payload: payload, guardado_en: p.guardado_en };
+  }
+
+  function textoExcede(stock, cantidad) {
+    return 'Quedan ' + stock + (stock === 1 ? ' vaso disponible' : ' vasos disponibles') +
+      '. Si pides ' + cantidad + ', TODO el pedido quedaría en lista de espera.';
+  }
+
+  var formateadorHora = null;
+
+  // ---------------------------------------------------------------
+  // Funciones públicas (puras: no mutan sus argumentos)
+  // ---------------------------------------------------------------
+
+  function generarClave(cripto) {
+    if (!cripto || typeof cripto.getRandomValues !== 'function') return null;
+    var bytes = new Uint8Array(16);
+    try {
+      cripto.getRandomValues(bytes);
+    } catch (e) {
+      return null;
+    }
+    var hex = '';
+    for (var i = 0; i < bytes.length; i++) {
+      hex += (bytes[i] < 16 ? '0' : '') + bytes[i].toString(16);
+    }
+    return /^[0-9a-f]{32}$/.test(hex) ? hex : null;
+  }
+
+  // Igual que el servidor: quita espacios, guiones, paréntesis y +57 inicial;
+  // si quedan 12 caracteres que empiezan por 57, quita el 57.
+  function normalizarTelefono(texto) {
+    if (typeof texto !== 'string') return null;
+    var s = texto.replace(/[\s\-()]/g, '');
+    s = s.replace(/^\+57/, '');
+    if (s.length === 12 && s.indexOf('57') === 0) s = s.slice(2);
+    return /^3\d{9}$/.test(s) ? s : null;
+  }
+
+  function numeroWhatsapp(texto) {
+    if (typeof texto !== 'string') return null;
+    var s = texto.replace(/[\s\-()+]/g, '');
+    if (/^3\d{9}$/.test(s)) return '57' + s;
+    if (/^57\d{10}$/.test(s)) return s;
+    return null;
+  }
+
+  function enlaceWhatsapp(numero, texto) {
+    if (typeof numero !== 'string' || !/^57\d{10}$/.test(numero)) return null;
+    return 'https://wa.me/' + numero + '?text=' + encodeURIComponent(typeof texto === 'string' ? texto : '');
+  }
+
+  function datosIniciales() {
+    return {
+      cliente_nombre: '',
+      telefono: '',
+      entrega_tipo: 'RECOGER',
+      apto_torre: '',
+      cantidad: 1,
+      cantidad_con_pasas: 0,
+      metodo_previsto: 'EFECTIVO',
+      nota_cliente: '',
+      campo_extra: ''
+    };
+  }
+
+  function datosDesdePayload(payload) {
+    var p = esObjeto(payload) ? payload : {};
+    var d = datosIniciales();
+    if (typeof p.cliente_nombre === 'string') d.cliente_nombre = p.cliente_nombre;
+    if (typeof p.telefono === 'string') d.telefono = p.telefono;
+    if (ENTREGAS.indexOf(p.entrega_tipo) >= 0) d.entrega_tipo = p.entrega_tipo;
+    if (typeof p.apto_torre === 'string') d.apto_torre = p.apto_torre;
+    if (esEntero(p.cantidad)) d.cantidad = p.cantidad;
+    if (esEntero(p.cantidad_con_pasas)) d.cantidad_con_pasas = p.cantidad_con_pasas;
+    if (METODOS.indexOf(p.metodo_previsto) >= 0) d.metodo_previsto = p.metodo_previsto;
+    if (typeof p.nota_cliente === 'string') d.nota_cliente = p.nota_cliente;
+    if (typeof p.website_trap === 'string') d.campo_extra = p.website_trap;
+    return d;
+  }
+
+  function conCampo(datos, campo, valor) {
+    var d = copiarDatos(datos);
+    if (CAMPOS_DATOS.indexOf(campo) >= 0) d[campo] = valor;
+    return d;
+  }
+
+  function hayDatos(datos) {
+    var d = esObjeto(datos) ? datos : {};
+    if (recortar(d.cliente_nombre) !== '' || recortar(d.telefono) !== '') return true;
+    if (recortar(d.apto_torre) !== '' || recortar(d.nota_cliente) !== '') return true;
+    if (d.cantidad !== undefined && d.cantidad !== 1) return true;
+    if (d.cantidad_con_pasas !== undefined && d.cantidad_con_pasas !== 0) return true;
+    if (d.entrega_tipo !== undefined && d.entrega_tipo !== 'RECOGER') return true;
+    if (d.metodo_previsto !== undefined && d.metodo_previsto !== 'EFECTIVO') return true;
+    return false;
+  }
+
+  function cambiarCantidad(datos, campo, paso, disponibilidad) {
+    var d = copiarDatos(datos);
+    var max = maxVasos(disponibilidadValida(disponibilidad) ? disponibilidad : null);
+    var delta = esNumero(paso) ? paso : 0;
+    var cantidad = esEntero(d.cantidad) ? d.cantidad : 1;
+    var pasas = esEntero(d.cantidad_con_pasas) ? d.cantidad_con_pasas : 0;
+    if (campo === 'cantidad') cantidad = cantidad + delta;
+    if (campo === 'cantidad_con_pasas') pasas = pasas + delta;
+    cantidad = Math.min(max, Math.max(1, cantidad));
+    pasas = Math.min(cantidad, Math.max(0, pasas));
+    d.cantidad = cantidad;
+    d.cantidad_con_pasas = pasas;
+    return d;
+  }
+
+  function fijarCantidad(datos, n) {
+    var d = copiarDatos(datos);
+    if (!esEntero(n) || n < 1) return d;
+    d.cantidad = n;
+    var pasas = esEntero(d.cantidad_con_pasas) ? d.cantidad_con_pasas : 0;
+    d.cantidad_con_pasas = Math.min(Math.max(0, pasas), n);
+    return d;
+  }
+
+  function estadoDisponibilidad(disponibilidad, cargando, fallo) {
+    if (disponibilidad === null || disponibilidad === undefined) {
+      if (cargando === true) return 'CARGANDO';
+      if (fallo === true) return 'FALLO';
+      return 'CARGANDO';
+    }
+    if (!disponibilidadValida(disponibilidad)) return 'FALLO';
+    if (disponibilidad.acepta_pedidos !== true || !precioValido(disponibilidad)) return 'CERRADO';
+    if (stockDe(disponibilidad) <= 0) return 'SIN_STOCK';
+    return 'CON_STOCK';
+  }
+
+  function vistaPrincipal(guardado) {
+    if (esObjeto(guardado) && esObjeto(guardado.recibo)) return 'RECIBO';
+    if (esObjeto(guardado) && esObjeto(guardado.pendiente)) return 'PENDIENTE';
+    return 'DISPONIBILIDAD';
+  }
+
+  // Prioridad: 1) recibo, 2) pendiente, 3) disponibilidad.
+  function pantalla(guardado, disponibilidad, cargando, fallo) {
+    var vista = vistaPrincipal(guardado);
+    if (vista !== 'DISPONIBILIDAD') return vista;
+    return estadoDisponibilidad(disponibilidad, cargando, fallo);
+  }
+
+  function bloquesVisibles(disponibilidad) {
+    var d = esObjeto(disponibilidad) ? disponibilidad : {};
+    var r = {};
+    for (var i = 0; i < TEXTOS_OCULTABLES.length; i++) {
+      r[TEXTOS_OCULTABLES[i]] = textoNoVacio(d[TEXTOS_OCULTABLES[i]]);
+    }
+    return r;
+  }
+
+  function formatearCOP(numero) {
+    if (!esNumero(numero)) return '';
+    var n = Math.round(numero);
+    var signo = n < 0 ? '-' : '';
+    var cifras = String(n < 0 ? -n : n);
+    var grupos = '';
+    while (cifras.length > 3) {
+      grupos = '.' + cifras.slice(cifras.length - 3) + grupos;
+      cifras = cifras.slice(0, cifras.length - 3);
+    }
+    return signo + '$' + cifras + grupos;
+  }
+
+  function formatearHora(ms) {
+    if (!esNumero(ms)) return '';
+    try {
+      if (formateadorHora === null) {
+        formateadorHora = new Intl.DateTimeFormat('es-CO', {
+          timeZone: 'America/Bogota', hour: 'numeric', minute: '2-digit', hour12: true
+        });
+      }
+      return formateadorHora.format(new Date(ms));
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function encabezado(disponibilidad, cargando, fallo) {
+    var d = disponibilidadValida(disponibilidad) ? disponibilidad : null;
+    var estado = estadoDisponibilidad(disponibilidad, cargando, fallo);
+    var abierto = estado === 'SIN_STOCK' || estado === 'CON_STOCK';
+    return {
+      titulo: d ? recortar(d.nombre_venta) : '',
+      producto: d ? recortar(d.producto_nombre) : '',
+      capacidad: d && esNumero(d.capacidad_oz) && d.capacidad_oz > 0 ? d.capacidad_oz + ' oz' : '',
+      precio: abierto ? formatearCOP(d.precio_cop) + ' por vaso' : ''
+    };
+  }
+
+  function validar(datos, disponibilidad) {
+    var d = esObjeto(datos) ? datos : {};
+    var errores = {};
+    var estado = estadoDisponibilidad(disponibilidad, false, false);
+    if (estado === 'CERRADO') errores.general = TEXTOS.cerrado;
+    else if (estado !== 'SIN_STOCK' && estado !== 'CON_STOCK') errores.general = TEXTOS.esperaInfo;
+    var disp = disponibilidadValida(disponibilidad) ? disponibilidad : {};
+    var max = maxVasos(disp);
+
+    var nombre = recortar(d.cliente_nombre);
+    if (nombre.length < 2 || nombre.length > 60) {
+      errores.cliente_nombre = 'Escribe tu nombre (de 2 a 60 caracteres).';
+    }
+    if (normalizarTelefono(d.telefono) === null) {
+      errores.telefono = 'Escribe un celular de 10 dígitos que empiece por 3.';
+    }
+
+    var puntos = puntosDe(disp);
+    var entrega = d.entrega_tipo;
+    if (ENTREGAS.indexOf(entrega) < 0 || (entrega === 'PUNTO_ENCUENTRO' && puntos.length === 0)) {
+      errores.entrega_tipo = 'Elige cómo recibes tu pedido.';
+    } else if (entrega === 'APARTAMENTO') {
+      var apto = recortar(d.apto_torre);
+      if (apto.length < 1 || apto.length > 30) {
+        errores.apto_torre = 'Escribe apartamento y torre (de 1 a 30 caracteres).';
+      }
+    } else if (entrega === 'PUNTO_ENCUENTRO') {
+      if (puntos.indexOf(recortar(d.apto_torre)) < 0) errores.apto_torre = 'Elige un punto de encuentro.';
+    }
+
+    var cantidadOk = esEntero(d.cantidad) && d.cantidad >= 1 && d.cantidad <= max;
+    if (!cantidadOk) errores.cantidad = 'Elige de 1 a ' + max + ' vasos.';
+    if (disp.pasas_activas === true) {
+      var pasas = d.cantidad_con_pasas;
+      if (!esEntero(pasas) || pasas < 0 || (cantidadOk && pasas > d.cantidad)) {
+        errores.cantidad_con_pasas = 'Los vasos con pasas no pueden ser más que los vasos.';
+      }
+    }
+
+    var metodo = d.metodo_previsto;
+    if (METODOS.indexOf(metodo) < 0 || (metodo === 'LLAVE' && !textoNoVacio(disp.llave_pago))) {
+      errores.metodo_previsto = 'Elige cómo vas a pagar.';
+    }
+
+    var nota = d.nota_cliente;
+    if (nota !== undefined && nota !== null && typeof nota !== 'string') {
+      errores.nota_cliente = 'La nota no es válida.';
+    } else if (recortar(nota).length > 200) {
+      errores.nota_cliente = 'La nota puede tener hasta 200 caracteres.';
+    }
+
+    var excedeStock = false;
+    var pedirSolo = null;
+    if (estado === 'CON_STOCK' && cantidadOk && d.cantidad > stockDe(disp)) {
+      excedeStock = true;
+      var solo = Math.floor(stockDe(disp));
+      pedirSolo = solo >= 1 ? solo : null;
+    }
+    return { ok: Object.keys(errores).length === 0, errores: errores, excedeStock: excedeStock, pedirSolo: pedirSolo };
+  }
+
+  function armarPayload(datos, disponibilidad, clave) {
+    var d = esObjeto(datos) ? datos : {};
+    var disp = esObjeto(disponibilidad) ? disponibilidad : {};
+    var entrega = d.entrega_tipo;
+    var telefono = normalizarTelefono(d.telefono);
+    return {
+      website_trap: typeof d.campo_extra === 'string' ? d.campo_extra : '',
+      idempotency_key: clave,
+      cliente_nombre: recortar(d.cliente_nombre),
+      telefono: telefono === null ? recortar(d.telefono) : telefono,
+      entrega_tipo: entrega,
+      apto_torre: entrega === 'APARTAMENTO' || entrega === 'PUNTO_ENCUENTRO' ? recortar(d.apto_torre) : '',
+      cantidad: esNumero(d.cantidad) ? d.cantidad : 0,
+      cantidad_con_pasas: disp.pasas_activas === true && esNumero(d.cantidad_con_pasas) ? d.cantidad_con_pasas : 0,
+      metodo_previsto: d.metodo_previsto,
+      nota_cliente: recortar(d.nota_cliente)
+    };
+  }
+
+  function ajustarFormulario(datos, disponibilidad) {
+    var d = copiarDatos(datos);
+    var ajustes = [];
+    if (!disponibilidadValida(disponibilidad)) return { datos: d, ajustes: ajustes };
+    var max = maxVasos(disponibilidad);
+    if (disponibilidad.pasas_activas !== true && d.cantidad_con_pasas !== 0) {
+      d.cantidad_con_pasas = 0;
+      ajustes.push('Las pasas no están disponibles ahora: tu pedido queda sin pasas.');
+    }
+    var puntos = puntosDe(disponibilidad);
+    var punto = recortar(d.apto_torre);
+    if (d.entrega_tipo === 'PUNTO_ENCUENTRO' && (puntos.length === 0 || (punto !== '' && puntos.indexOf(punto) < 0))) {
+      d.entrega_tipo = 'RECOGER';
+      d.apto_torre = '';
+      ajustes.push('El punto de encuentro ya no está disponible: cambiamos la entrega a recoger.');
+    }
+    if (d.metodo_previsto === 'LLAVE' && !textoNoVacio(disponibilidad.llave_pago)) {
+      d.metodo_previsto = 'EFECTIVO';
+      ajustes.push('El pago con llave no está disponible ahora: cambiamos a efectivo.');
+    }
+    if (esNumero(d.cantidad) && d.cantidad > max) {
+      d.cantidad = max;
+      ajustes.push('El máximo por pedido es ' + max + ' vasos: ajustamos la cantidad.');
+    }
+    if (esNumero(d.cantidad) && esNumero(d.cantidad_con_pasas) && d.cantidad_con_pasas > d.cantidad) {
+      d.cantidad_con_pasas = d.cantidad;
+      ajustes.push('Ajustamos los vasos con pasas a ' + d.cantidad + '.');
+    }
+    return { datos: d, ajustes: ajustes };
+  }
+
+  function vistaFormulario(datos, disponibilidad, cargando, fallo, guardado) {
+    var d = esObjeto(datos) ? datos : {};
+    var principal = vistaPrincipal(guardado);
+    var estado = estadoDisponibilidad(disponibilidad, cargando, fallo);
+    var disp = disponibilidadValida(disponibilidad) ? disponibilidad : {};
+    var abierto = estado === 'SIN_STOCK' || estado === 'CON_STOCK';
+    var bloqueado = principal === 'PENDIENTE';
+    var enFormulario = principal === 'DISPONIBILIDAD';
+    var v = validar(d, disponibilidad);
+    var max = maxVasos(disp);
+    var cantidad = esEntero(d.cantidad) ? d.cantidad : 1;
+    var pasas = esEntero(d.cantidad_con_pasas) ? d.cantidad_con_pasas : 0;
+    var puntos = puntosDe(disp);
+    var opcionesPunto = puntos.slice();
+    var punto = recortar(d.apto_torre);
+    if (bloqueado && d.entrega_tipo === 'PUNTO_ENCUENTRO' && punto !== '' && opcionesPunto.indexOf(punto) < 0) {
+      opcionesPunto.push(punto);
+    }
+    var excede = enFormulario && v.excedeStock;
+    var avisoStock = '';
+    if (enFormulario && estado === 'SIN_STOCK') avisoStock = TEXTOS.sinStock;
+    else if (excede) avisoStock = textoExcede(Math.floor(stockDe(disp)), cantidad);
+    return {
+      mostrar: bloqueado || (enFormulario && (abierto || (estado === 'CERRADO' && hayDatos(d)))),
+      bloqueado: bloqueado,
+      mostrarEnviar: enFormulario,
+      habilitarEnvio: enFormulario && abierto,
+      textoBoton: estado === 'SIN_STOCK' || excede ? TEXTOS.botonEspera : TEXTOS.botonEnviar,
+      avisoStock: avisoStock,
+      pedirSolo: excede ? v.pedirSolo : null,
+      total: abierto ? formatearCOP(cantidad * disp.precio_cop) : '',
+      mostrarPasas: disp.pasas_activas === true || (bloqueado && pasas > 0),
+      mostrarOpcionPunto: puntos.length > 0 || (bloqueado && d.entrega_tipo === 'PUNTO_ENCUENTRO'),
+      opcionesPunto: opcionesPunto,
+      mostrarOpcionLlave: textoNoVacio(disp.llave_pago) || (bloqueado && d.metodo_previsto === 'LLAVE'),
+      avisoDatos: textoNoVacio(disp.msg_aviso_datos) ? disp.msg_aviso_datos.trim() : '',
+      puedeMenosVasos: !bloqueado && cantidad > 1,
+      puedeMasVasos: !bloqueado && cantidad < max,
+      puedeMenosPasas: !bloqueado && pasas > 0,
+      puedeMasPasas: !bloqueado && pasas < cantidad
+    };
+  }
+
+  function clasificarRespuesta(respuesta) {
+    if (!esObjeto(respuesta)) return 'FALLO';
+    if (typeof respuesta.ok !== 'boolean') return 'FALLO';
+    if (respuesta.ok === false) return 'RECHAZO';
+    if (textoNoVacio(respuesta.pedido_id) && textoNoVacio(respuesta.estado_pedido) &&
+        esNumero(respuesta.total_calculado_cop) && respuesta.total_calculado_cop > 0 &&
+        typeof respuesta.resumen === 'string') {
+      return 'OK';
+    }
+    return 'FALLO';
+  }
+
+  function mensajeRechazo(respuesta) {
+    return esObjeto(respuesta) && textoNoVacio(respuesta.mensaje) ? respuesta.mensaje.trim() : TEXTOS.rechazoGenerico;
+  }
+
+  function calcularVence(reservadoHasta, ttlMin, referenciaMs) {
+    var ms = isoAMs(reservadoHasta);
+    if (ms === null) return null;
+    if (esNumero(ttlMin) && ttlMin > 0 && esNumero(referenciaMs)) {
+      return referenciaMs + ttlMin * MINUTO_MS;
+    }
+    return ms;
+  }
+
+  function aplicarRespuesta(guardado, evento) {
+    var g = esObjeto(guardado) ? guardado : {};
+    var p = esObjeto(g.pendiente) && esObjeto(g.pendiente.payload) ? g.pendiente : null;
+    var ev = esObjeto(evento) ? evento : {};
+    if (!p || typeof ev.clave !== 'string' || ev.clave === '' || ev.clave !== p.payload.idempotency_key) {
+      return { guardado: clonar(g), efecto: 'IGNORAR' };
+    }
+    var clase = clasificarRespuesta(ev.respuesta);
+    if (clase === 'OK') {
+      var r = ev.respuesta;
+      var recibo = {
+        pedido_id: r.pedido_id,
+        estado_pedido: r.estado_pedido,
+        total_calculado_cop: r.total_calculado_cop,
+        reservado_hasta: typeof r.reservado_hasta === 'string' ? r.reservado_hasta : null,
+        resumen: r.resumen,
+        metodo_previsto: p.payload.metodo_previsto,
+        guardado_en: p.guardado_en,
+        vence_local: calcularVence(r.reservado_hasta, ev.ttlMin, p.guardado_en)
+      };
+      return { guardado: { recibo: recibo }, efecto: 'RECIBO' };
+    }
+    var vigente = esNumero(ev.intento) && ev.intento === ev.intentoVigente;
+    if (!vigente) return { guardado: clonar(g), efecto: 'IGNORAR' };
+    if (clase === 'RECHAZO') return { guardado: {}, efecto: 'RECHAZO' };
+    return { guardado: clonar(g), efecto: 'REINTENTAR' };
+  }
+
+  function depurar(guardado, ahoraMs) {
+    if (!esObjeto(guardado) || !esNumero(ahoraMs)) return {};
+    var hayRecibo = guardado.recibo !== undefined && guardado.recibo !== null;
+    var hayPendiente = guardado.pendiente !== undefined && guardado.pendiente !== null;
+    if (hayRecibo && hayPendiente) return {};
+    if (hayRecibo) {
+      var r = limpiarRecibo(guardado.recibo);
+      if (!r || ahoraMs - r.guardado_en > LIMITE_RECIBO_MS) return {};
+      return { recibo: r };
+    }
+    if (hayPendiente) {
+      var p = limpiarPendiente(guardado.pendiente);
+      if (!p || ahoraMs - p.guardado_en > LIMITE_PENDIENTE_MS) return {};
+      return { pendiente: p };
+    }
+    return {};
+  }
+
+  function leerGuardado(texto, ahoraMs) {
+    if (typeof texto !== 'string' || texto === '') return {};
+    try {
+      return depurar(JSON.parse(texto), ahoraMs);
+    } catch (e) {
+      return {};
+    }
+  }
+
+  // Una sola cosa: el recibo o el pendiente. null = borrar la entrada.
+  function serializarGuardado(guardado) {
+    var cual = vistaPrincipal(guardado);
+    if (cual === 'RECIBO') return JSON.stringify({ recibo: guardado.recibo });
+    if (cual === 'PENDIENTE') return JSON.stringify({ pendiente: guardado.pendiente });
+    return null;
+  }
+
+  function vistaRecibo(respuesta, metodo, ahoraMs, venceLocalMs) {
+    var estado = esObjeto(respuesta) && typeof respuesta.estado_pedido === 'string' ? respuesta.estado_pedido.trim() : '';
+    if (estado === 'CANCELADO') return { tipo: 'CANCELADO', mostrarLlave: false };
+    if (estado === 'ENTREGADO') return { tipo: 'ENTREGADO', mostrarLlave: false };
+    if (estado === 'CONFIRMADO') return { tipo: 'CONFIRMADO', mostrarLlave: false };
+    if (estado === 'EN_ESPERA') return { tipo: 'EN_ESPERA', mostrarLlave: false };
+    if (estado === 'NUEVO') {
+      var vencido = !esNumero(venceLocalMs) || !esNumero(ahoraMs) || ahoraMs >= venceLocalMs;
+      if (vencido) return { tipo: 'NUEVO_VENCIDO', mostrarLlave: false };
+      if (metodo === 'LLAVE') return { tipo: 'NUEVO_LLAVE', mostrarLlave: true };
+      if (metodo === 'EFECTIVO') return { tipo: 'NUEVO_EFECTIVO', mostrarLlave: false };
+    }
+    return { tipo: 'DESCONOCIDO', mostrarLlave: false };
+  }
+
+  function mensajesRecibo(tipo, metodo, venceLocalMs) {
+    if (tipo === 'CANCELADO') return ['Pedido cancelado. No pagues.'];
+    if (tipo === 'ENTREGADO') return ['Pedido ya entregado.'];
+    if (tipo === 'CONFIRMADO') return ['Pedido confirmado.'];
+    if (tipo === 'EN_ESPERA') return ['Estás en lista de espera. No pagues todavía.'];
+    if (tipo === 'NUEVO_VENCIDO') {
+      var lista = [esNumero(venceLocalMs)
+        ? 'La reserva venció; escríbenos antes de pagar'
+        : 'La reserva venció o no tiene hora límite; escríbenos antes de pagar'];
+      if (metodo === 'LLAVE') lista.push('Si ya pagaste, no transfieras otra vez; envíanos el comprobante.');
+      return lista;
+    }
+    if (tipo === 'NUEVO_LLAVE') {
+      return ['Paga antes de las ' + formatearHora(venceLocalMs),
+        'Envía el comprobante por WhatsApp. Si ya pagaste, no transfieras otra vez'];
+    }
+    if (tipo === 'NUEVO_EFECTIVO') return ['Confirma por WhatsApp antes de las ' + formatearHora(venceLocalMs)];
+    return ['Escríbenos para confirmar tu pedido.'];
+  }
+
+  function tonoRecibo(tipo) {
+    if (tipo === 'CANCELADO' || tipo === 'NUEVO_VENCIDO') return 'error';
+    if (tipo === 'CONFIRMADO' || tipo === 'ENTREGADO') return 'exito';
+    return 'aviso';
+  }
+
+  // Qué mostrar en lugar de la llave: LLAVE, PEDIR_DATOS, CARGANDO, FALLO u OCULTO.
+  function bloqueLlave(tipo, disponibilidad, cargando, fallo) {
+    if (tipo !== 'NUEVO_LLAVE') return 'OCULTO';
+    if (disponibilidadValida(disponibilidad)) return textoNoVacio(disponibilidad.llave_pago) ? 'LLAVE' : 'PEDIR_DATOS';
+    if (fallo === true && cargando !== true) return 'FALLO';
+    return 'CARGANDO';
+  }
+
+  function textoWhatsapp(recibo) {
+    if (!esObjeto(recibo) || !textoNoVacio(recibo.pedido_id)) return TEXTOS.waGenerico;
+    var texto = 'Hola, te escribo por mi pedido ' + recibo.pedido_id.trim();
+    if (textoNoVacio(recibo.resumen)) texto += ': ' + recibo.resumen.trim();
+    var total = formatearCOP(recibo.total_calculado_cop);
+    if (total !== '') texto += '. Total: ' + total;
+    return texto + '.';
+  }
+
+  // Bloque de estado del envío (o null si no hay nada que mostrar).
+  function vistaEnvio(guardado, envio) {
+    var principal = vistaPrincipal(guardado);
+    var tipo = esObjeto(envio) && typeof envio.tipo === 'string' ? envio.tipo : '';
+    if (principal === 'RECIBO') return null;
+    if (principal === 'PENDIENTE') {
+      if (tipo === 'ENVIANDO') return { texto: TEXTOS.enviando, tono: 'aviso', reintentar: false, whatsapp: false };
+      return { texto: TEXTOS.fallo, tono: 'aviso', reintentar: true, whatsapp: true };
+    }
+    if (tipo === 'RECHAZO') {
+      return { texto: textoNoVacio(envio.texto) ? envio.texto.trim() : TEXTOS.rechazoGenerico, tono: 'error', reintentar: false, whatsapp: true };
+    }
+    if (tipo === 'NAVEGADOR') return { texto: TEXTOS.navegador, tono: 'error', reintentar: false, whatsapp: true };
+    return null;
+  }
+
+  return {
+    TEXTOS: TEXTOS,
+    LIMITE_ESPERA_MS: 25000,
+    REFRESCO_RECIBO_MS: 30000,
+    generarClave: generarClave,
+    normalizarTelefono: normalizarTelefono,
+    numeroWhatsapp: numeroWhatsapp,
+    enlaceWhatsapp: enlaceWhatsapp,
+    datosIniciales: datosIniciales,
+    datosDesdePayload: datosDesdePayload,
+    conCampo: conCampo,
+    hayDatos: hayDatos,
+    cambiarCantidad: cambiarCantidad,
+    fijarCantidad: fijarCantidad,
+    disponibilidadValida: disponibilidadValida,
+    estadoDisponibilidad: estadoDisponibilidad,
+    vistaPrincipal: vistaPrincipal,
+    pantalla: pantalla,
+    bloquesVisibles: bloquesVisibles,
+    encabezado: encabezado,
+    validar: validar,
+    armarPayload: armarPayload,
+    ajustarFormulario: ajustarFormulario,
+    vistaFormulario: vistaFormulario,
+    clasificarRespuesta: clasificarRespuesta,
+    mensajeRechazo: mensajeRechazo,
+    aplicarRespuesta: aplicarRespuesta,
+    depurar: depurar,
+    leerGuardado: leerGuardado,
+    serializarGuardado: serializarGuardado,
+    calcularVence: calcularVence,
+    vistaRecibo: vistaRecibo,
+    mensajesRecibo: mensajesRecibo,
+    tonoRecibo: tonoRecibo,
+    bloqueLlave: bloqueLlave,
+    vistaEnvio: vistaEnvio,
+    formatearHora: formatearHora,
+    formatearCOP: formatearCOP,
+    textoWhatsapp: textoWhatsapp
+  };
+})();
+</script>
+
+<script>
+(function () {
+  'use strict';
+  var I = Interfaz;
+  var CLAVE_ALMACEN = 'arroz_venta_v1';
+  var CAMPOS_ERROR = ['cantidad', 'cantidad_con_pasas', 'cliente_nombre', 'telefono', 'entrega_tipo', 'apto_torre', 'metodo_previsto', 'nota_cliente'];
+
+  var datos = I.datosIniciales();
+  var guardado = {};
+  var disp = { datos: null, cargando: false, fallo: false, pedida: 0, aplicada: 0 };
+  var intentoVigente = 0;
+  var envio = null;
+  var recuperado = false;
+  var confirmarBorrado = false;
+  var avisos = [];
+  var mostrarErrores = false;
+  var estadoCopia = '';
+  var puntosPintados = null;
+
+  function $(id) { return document.getElementById(id); }
+
+  var el = {
+    titulo: $('titulo'), producto: $('producto'), precio: $('precio'),
+    avisoActualizar: $('aviso-actualizar'), reintentarActualizar: $('reintentar-actualizar'),
+    carga: $('carga'), cargaTexto: $('carga-texto'), reintentarCarga: $('reintentar-carga'),
+    cerrado: $('cerrado'), proximaTanda: $('proxima-tanda'), cerradoWa: $('cerrado-wa'),
+    recibo: $('recibo'), reciboGuardado: $('recibo-guardado'), reciboId: $('recibo-id'),
+    reciboResumen: $('recibo-resumen'), reciboTotal: $('recibo-total'),
+    llaveBloque: $('llave-bloque'), llave: $('llave'), titular: $('titular'),
+    copiar: $('copiar'), copiarEstado: $('copiar-estado'),
+    llaveAlterna: $('llave-alterna'), llaveAlternaTexto: $('llave-alterna-texto'), llaveReintentar: $('llave-reintentar'),
+    reciboEstado: $('recibo-estado'), reciboWa: $('recibo-wa'),
+    otroPedido: $('otro-pedido'), otroConfirmar: $('otro-confirmar'), otroBorrar: $('otro-borrar'),
+    form: $('formulario'), campos: $('campos'), ajustes: $('ajustes'),
+    vasos: $('vasos'), vasosMenos: $('vasos-menos'), vasosMas: $('vasos-mas'),
+    avisoStock: $('aviso-stock'), avisoStockTexto: $('aviso-stock-texto'), pedirSolo: $('pedir-solo'),
+    campoPasas: $('campo-pasas'), pasas: $('pasas'), pasasMenos: $('pasas-menos'), pasasMas: $('pasas-mas'),
+    nombre: $('nombre'), telefono: $('telefono'),
+    opcionPunto: $('opcion-punto'), campoApto: $('campo-apto'), apto: $('apto'),
+    campoPunto: $('campo-punto'), punto: $('punto'),
+    opcionLlave: $('opcion-llave'), nota: $('nota'),
+    trampa: document.querySelector('input[name="campo_extra"]'),
+    avisoDatos: $('aviso-datos'), total: $('total'),
+    envio: $('envio'), envioTexto: $('envio-texto'), reintentarEnvio: $('reintentar-envio'), envioWa: $('envio-wa'),
+    enviar: $('enviar')
+  };
+  var radiosEntrega = document.querySelectorAll('input[name="entrega_tipo"]');
+  var radiosMetodo = document.querySelectorAll('input[name="metodo_previsto"]');
+
+  // ---------------- Persistencia: una entrada, siempre con copia en memoria ----------------
+
+  function leerAlmacen() {
+    var texto = null;
+    try { texto = window.localStorage.getItem(CLAVE_ALMACEN); } catch (e) { texto = null; }
+    return texto;
+  }
+
+  function persistir() {
+    var texto = I.serializarGuardado(guardado);
+    try { if (texto === null) { window.localStorage.removeItem(CLAVE_ALMACEN); } else { window.localStorage.setItem(CLAVE_ALMACEN, texto); } } catch (e) { /* sigue la copia en memoria */ }
+  }
+
+  // ---------------- Ayudas de pintura (solo textContent) ----------------
+
+  function mostrar(nodo, si) { nodo.hidden = !si; }
+
+  function vaciar(nodo) { while (nodo.firstChild) nodo.removeChild(nodo.firstChild); }
+
+  function parrafo(texto, clase) {
+    var p = document.createElement('p');
+    if (clase) p.className = clase;
+    p.textContent = texto;
+    return p;
+  }
+
+  function ponerValor(campo, valor) {
+    var v = typeof valor === 'string' ? valor : '';
+    if (campo.value !== v) campo.value = v;
+  }
+
+  function marcarRadio(lista, valor) {
+    for (var i = 0; i < lista.length; i++) lista[i].checked = lista[i].value === valor;
+  }
+
+  function valorRadio(lista) {
+    for (var i = 0; i < lista.length; i++) if (lista[i].checked) return lista[i].value;
+    return '';
+  }
+
+  function pintarWhatsapp(contenedor, texto, principal) {
+    vaciar(contenedor);
+    var d = disp.datos;
+    if (!d || !I.bloquesVisibles(d).whatsapp_contacto) return;
+    var numero = I.numeroWhatsapp(d.whatsapp_contacto);
+    var url = numero ? I.enlaceWhatsapp(numero, texto) : null;
+    if (url) {
+      var a = document.createElement('a');
+      a.href = url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.className = principal ? 'boton' : 'boton boton-secundario';
+      a.textContent = I.TEXTOS.botonWhatsapp;
+      contenedor.appendChild(a);
+    } else {
+      contenedor.appendChild(parrafo(I.TEXTOS.buscanos, 'fuerte'));
+    }
+  }
+
+  function pintarEncabezado() {
+    var e = I.encabezado(disp.datos, disp.cargando, disp.fallo);
+    el.titulo.textContent = e.titulo;
+    mostrar(el.titulo, e.titulo !== '');
+    var producto = e.producto + (e.producto !== '' && e.capacidad !== '' ? ' · ' : '') + e.capacidad;
+    el.producto.textContent = producto;
+    mostrar(el.producto, producto !== '');
+    el.precio.textContent = e.precio;
+    mostrar(el.precio, e.precio !== '');
+  }
+
+  function pintarRecibo(ahora) {
+    var r = guardado.recibo;
+    var vr = I.vistaRecibo(r, r.metodo_previsto, ahora, r.vence_local);
+    el.reciboId.textContent = r.pedido_id;
+    el.reciboResumen.textContent = r.resumen;
+    el.reciboTotal.textContent = I.formatearCOP(r.total_calculado_cop);
+    mostrar(el.reciboGuardado, recuperado);
+
+    var bloque = I.bloqueLlave(vr.tipo, disp.datos, disp.cargando, disp.fallo);
+    mostrar(el.llaveBloque, vr.mostrarLlave && bloque === 'LLAVE');
+    if (vr.mostrarLlave && bloque === 'LLAVE') {
+      var visibles = I.bloquesVisibles(disp.datos);
+      el.llave.textContent = disp.datos.llave_pago.trim();
+      el.titular.textContent = visibles.titular_llave ? 'Titular: ' + disp.datos.titular_llave.trim() : '';
+      mostrar(el.titular, visibles.titular_llave);
+      el.copiarEstado.textContent = estadoCopia;
+    }
+    var alterna = bloque === 'PEDIR_DATOS' ? I.TEXTOS.pedirDatos
+      : bloque === 'CARGANDO' ? I.TEXTOS.cargandoPago
+        : bloque === 'FALLO' ? I.TEXTOS.falloPago : '';
+    el.llaveAlternaTexto.textContent = alterna;
+    mostrar(el.llaveAlterna, alterna !== '');
+    mostrar(el.llaveReintentar, bloque === 'FALLO');
+
+    vaciar(el.reciboEstado);
+    var mensajes = I.mensajesRecibo(vr.tipo, r.metodo_previsto, r.vence_local);
+    for (var i = 0; i < mensajes.length; i++) el.reciboEstado.appendChild(parrafo(mensajes[i]));
+    el.reciboEstado.className = 'caja caja-' + I.tonoRecibo(vr.tipo);
+
+    pintarWhatsapp(el.reciboWa, I.textoWhatsapp(r), vr.tipo.indexOf('NUEVO') === 0);
+    el.otroPedido.setAttribute('aria-expanded', confirmarBorrado ? 'true' : 'false');
+    mostrar(el.otroConfirmar, confirmarBorrado);
+  }
+
+  function pintarPuntos(opciones) {
+    var firma = opciones.join('|');
+    if (firma === puntosPintados) return;
+    puntosPintados = firma;
+    vaciar(el.punto);
+    var inicial = document.createElement('option');
+    inicial.value = '';
+    inicial.textContent = I.TEXTOS.elegirPunto;
+    el.punto.appendChild(inicial);
+    for (var i = 0; i < opciones.length; i++) {
+      var o = document.createElement('option');
+      o.value = opciones[i];
+      o.textContent = opciones[i];
+      el.punto.appendChild(o);
+    }
+  }
+
+  function marcarInvalido(campo, si) {
+    if (si) campo.setAttribute('aria-invalid', 'true');
+    else campo.removeAttribute('aria-invalid');
+  }
+
+  function pintarErrores(errores) {
+    for (var i = 0; i < CAMPOS_ERROR.length; i++) {
+      var nodo = $('error-' + CAMPOS_ERROR[i]);
+      var texto = errores[CAMPOS_ERROR[i]] || '';
+      nodo.textContent = texto;
+      mostrar(nodo, texto !== '');
+    }
+    marcarInvalido(el.nombre, !!errores.cliente_nombre);
+    marcarInvalido(el.telefono, !!errores.telefono);
+    marcarInvalido(el.apto, !!errores.apto_torre);
+    marcarInvalido(el.punto, !!errores.apto_torre);
+    marcarInvalido(el.nota, !!errores.nota_cliente);
+  }
+
+  function pintarEnvio() {
+    var ve = I.vistaEnvio(guardado, envio);
+    mostrar(el.envio, ve !== null);
+    if (ve === null) return;
+    el.envioTexto.textContent = ve.texto;
+    el.envio.className = 'caja caja-' + ve.tono;
+    mostrar(el.reintentarEnvio, ve.reintentar);
+    mostrar(el.envioWa, ve.whatsapp);
+    if (ve.whatsapp) pintarWhatsapp(el.envioWa, I.textoWhatsapp(null), false);
+  }
+
+  function pintarFormulario(vf) {
+    vaciar(el.ajustes);
+    for (var i = 0; i < avisos.length; i++) el.ajustes.appendChild(parrafo(avisos[i]));
+    mostrar(el.ajustes, avisos.length > 0 && !vf.bloqueado);
+
+    el.campos.disabled = vf.bloqueado;
+    el.vasos.textContent = String(datos.cantidad);
+    el.vasosMenos.disabled = !vf.puedeMenosVasos;
+    el.vasosMas.disabled = !vf.puedeMasVasos;
+
+    el.avisoStockTexto.textContent = vf.avisoStock;
+    mostrar(el.avisoStock, vf.avisoStock !== '');
+    el.pedirSolo.textContent = vf.pedirSolo !== null ? 'Pedir solo ' + vf.pedirSolo : '';
+    mostrar(el.pedirSolo, vf.pedirSolo !== null);
+
+    mostrar(el.campoPasas, vf.mostrarPasas);
+    el.pasas.textContent = String(datos.cantidad_con_pasas);
+    el.pasasMenos.disabled = !vf.puedeMenosPasas;
+    el.pasasMas.disabled = !vf.puedeMasPasas;
+
+    ponerValor(el.nombre, datos.cliente_nombre);
+    ponerValor(el.telefono, datos.telefono);
+    ponerValor(el.nota, datos.nota_cliente);
+    ponerValor(el.trampa, datos.campo_extra);
+
+    mostrar(el.opcionPunto, vf.mostrarOpcionPunto);
+    marcarRadio(radiosEntrega, datos.entrega_tipo);
+    pintarPuntos(vf.opcionesPunto);
+    mostrar(el.campoApto, datos.entrega_tipo === 'APARTAMENTO');
+    mostrar(el.campoPunto, datos.entrega_tipo === 'PUNTO_ENCUENTRO');
+    if (datos.entrega_tipo === 'APARTAMENTO') ponerValor(el.apto, datos.apto_torre);
+    if (datos.entrega_tipo === 'PUNTO_ENCUENTRO') {
+      var punto = typeof datos.apto_torre === 'string' ? datos.apto_torre.trim() : '';
+      el.punto.value = vf.opcionesPunto.indexOf(punto) >= 0 ? punto : '';
+    }
+
+    mostrar(el.opcionLlave, vf.mostrarOpcionLlave);
+    marcarRadio(radiosMetodo, datos.metodo_previsto);
+
+    el.avisoDatos.textContent = vf.avisoDatos;
+    mostrar(el.avisoDatos, vf.avisoDatos !== '');
+    el.total.textContent = vf.total !== '' ? 'Total: ' + vf.total : '';
+    mostrar(el.total, vf.total !== '');
+
+    pintarErrores(mostrarErrores && !vf.bloqueado ? I.validar(datos, disp.datos).errores : {});
+    pintarEnvio();
+
+    mostrar(el.enviar, vf.mostrarEnviar);
+    el.enviar.textContent = vf.textoBoton;
+    el.enviar.disabled = !vf.habilitarEnvio;
+  }
+
+  function pintar() {
+    var ahora = Date.now();
+    var vista = I.pantalla(guardado, disp.datos, disp.cargando, disp.fallo);
+    var visibles = I.bloquesVisibles(disp.datos);
+    pintarEncabezado();
+
+    mostrar(el.avisoActualizar, disp.datos !== null && disp.fallo && !disp.cargando);
+
+    mostrar(el.carga, vista === 'CARGANDO' || vista === 'FALLO');
+    el.cargaTexto.textContent = vista === 'FALLO' ? I.TEXTOS.falloCarga : I.TEXTOS.cargando;
+    mostrar(el.reintentarCarga, vista === 'FALLO');
+
+    mostrar(el.cerrado, vista === 'CERRADO');
+    if (vista === 'CERRADO') {
+      el.proximaTanda.textContent = visibles.proxima_tanda_texto ? disp.datos.proxima_tanda_texto.trim() : '';
+      mostrar(el.proximaTanda, visibles.proxima_tanda_texto);
+      pintarWhatsapp(el.cerradoWa, I.textoWhatsapp(null), true);
+    }
+
+    mostrar(el.recibo, vista === 'RECIBO');
+    if (vista === 'RECIBO') pintarRecibo(ahora);
+
+    var vf = I.vistaFormulario(datos, disp.datos, disp.cargando, disp.fallo, guardado);
+    mostrar(el.form, vista !== 'RECIBO' && vf.mostrar);
+    if (vista !== 'RECIBO' && vf.mostrar) pintarFormulario(vf);
+  }
+
+  // ---------------- Servidor ----------------
+
+  function recibirDisponibilidad(n, respuesta) {
+    if (n < disp.aplicada) return;
+    disp.aplicada = n;
+    if (n === disp.pedida) disp.cargando = false;
+    if (I.disponibilidadValida(respuesta)) {
+      disp.datos = respuesta;
+      disp.fallo = false;
+      if (I.vistaPrincipal(guardado) === 'DISPONIBILIDAD') {
+        var ajuste = I.ajustarFormulario(datos, respuesta);
+        datos = ajuste.datos;
+        if (ajuste.ajustes.length > 0) avisos = ajuste.ajustes;
+      }
+    } else {
+      disp.fallo = true;
+    }
+    pintar();
+  }
+
+  function pedirDisponibilidad() {
+    disp.pedida += 1;
+    var n = disp.pedida;
+    disp.cargando = true;
+    pintar();
+    var limite = window.setTimeout(function () { recibirDisponibilidad(n, null); }, I.LIMITE_ESPERA_MS);
+    try {
+      google.script.run
+        .withSuccessHandler(function (r) { window.clearTimeout(limite); recibirDisponibilidad(n, r); })
+        .withFailureHandler(function () { window.clearTimeout(limite); recibirDisponibilidad(n, null); })
+        .obtenerDisponibilidad();
+    } catch (e) {
+      window.clearTimeout(limite);
+      recibirDisponibilidad(n, null);
+    }
+  }
+
+  function recibirPedido(respuesta, contexto) {
+    var ttl = disp.datos ? disp.datos.ttl_reserva_min : undefined;
+    var res = I.aplicarRespuesta(guardado, {
+      respuesta: respuesta,
+      clave: contexto.clave,
+      intento: contexto.intento,
+      intentoVigente: intentoVigente,
+      ttlMin: ttl
+    });
+    if (res.efecto === 'IGNORAR') return;
+    if (res.efecto === 'RECIBO') {
+      guardado = res.guardado;
+      persistir();
+      envio = null;
+      recuperado = false;
+      confirmarBorrado = false;
+      estadoCopia = '';
+      window.scrollTo(0, 0);
+    } else if (res.efecto === 'RECHAZO') {
+      guardado = res.guardado;
+      persistir();
+      envio = { tipo: 'RECHAZO', texto: I.mensajeRechazo(respuesta) };
+    } else if (res.efecto === 'REINTENTAR') {
+      envio = { tipo: 'FALLO' };
+    }
+    pintar();
+    pedirDisponibilidad();
+  }
+
+  function enviarIntento() {
+    var pendiente = guardado.pendiente;
+    if (!pendiente) return;
+    intentoVigente += 1;
+    var contexto = { clave: pendiente.payload.idempotency_key, intento: intentoVigente };
+    envio = { tipo: 'ENVIANDO' };
+    pintar();
+    var limite = window.setTimeout(function () { recibirPedido(null, contexto); }, I.LIMITE_ESPERA_MS);
+    try {
+      google.script.run
+        .withSuccessHandler(function (r) { window.clearTimeout(limite); recibirPedido(r, contexto); })
+        .withFailureHandler(function () { window.clearTimeout(limite); recibirPedido(null, contexto); })
+        .crearPedido(pendiente.payload);
+    } catch (e) {
+      window.clearTimeout(limite);
+      recibirPedido(null, contexto);
+    }
+  }
+
+  // ---------------- Acciones del usuario ----------------
+
+  function sePuedeEditar() { return I.vistaPrincipal(guardado) === 'DISPONIBILIDAD'; }
+
+  function cambiar(campo, valor) {
+    if (!sePuedeEditar()) return;
+    datos = I.conCampo(datos, campo, valor);
+    avisos = [];
+    pintar();
+  }
+
+  function aptoSegunEntrega(entrega) {
+    if (entrega === 'APARTAMENTO') return el.apto.value;
+    if (entrega === 'PUNTO_ENCUENTRO') return el.punto.value;
+    return '';
+  }
+
+  function sincronizarDesdePantalla() {
+    datos = I.conCampo(datos, 'cliente_nombre', el.nombre.value);
+    datos = I.conCampo(datos, 'telefono', el.telefono.value);
+    datos = I.conCampo(datos, 'nota_cliente', el.nota.value);
+    datos = I.conCampo(datos, 'campo_extra', el.trampa.value);
+    datos = I.conCampo(datos, 'apto_torre', aptoSegunEntrega(datos.entrega_tipo));
+  }
+
+  function enfocarPrimerError(errores) {
+    var mapa = {
+      cantidad: el.vasosMas,
+      cantidad_con_pasas: el.pasasMas,
+      cliente_nombre: el.nombre,
+      telefono: el.telefono,
+      entrega_tipo: radiosEntrega[0],
+      apto_torre: datos.entrega_tipo === 'PUNTO_ENCUENTRO' ? el.punto : el.apto,
+      metodo_previsto: radiosMetodo[0],
+      nota_cliente: el.nota
+    };
+    for (var i = 0; i < CAMPOS_ERROR.length; i++) {
+      var campo = mapa[CAMPOS_ERROR[i]];
+      if (errores[CAMPOS_ERROR[i]] && campo && !campo.disabled) { campo.focus(); return; }
+    }
+  }
+
+  function alEnviar(ev) {
+    ev.preventDefault();
+    el.enviar.disabled = true;
+    if (!sePuedeEditar()) { pintar(); return; }
+    sincronizarDesdePantalla();
+    mostrarErrores = true;
+    envio = null;
+    avisos = [];
+    var v = I.validar(datos, disp.datos);
+    if (!v.ok) {
+      pintar();
+      enfocarPrimerError(v.errores);
+      return;
+    }
+    var clave = I.generarClave(window.crypto);
+    if (clave === null) {
+      envio = { tipo: 'NAVEGADOR' };
+      pintar();
+      return;
+    }
+    guardado = { pendiente: { payload: I.armarPayload(datos, disp.datos, clave), guardado_en: Date.now() } };
+    persistir();
+    enviarIntento();
+  }
+
+  function copiarConTextarea(texto) {
+    var area = document.createElement('textarea');
+    area.value = texto;
+    area.setAttribute('readonly', '');
+    area.className = 'trampa';
+    document.body.appendChild(area);
+    var ok = false;
+    try {
+      area.select();
+      area.setSelectionRange(0, texto.length);
+      ok = document.execCommand('copy') === true;
+    } catch (e) {
+      ok = false;
+    }
+    document.body.removeChild(area);
+    return ok;
+  }
+
+  function copiarLlave() {
+    var llave = disp.datos && typeof disp.datos.llave_pago === 'string' ? disp.datos.llave_pago.trim() : '';
+    if (llave === '') return;
+    function listo(ok) {
+      estadoCopia = ok ? I.TEXTOS.copiado : I.TEXTOS.copiarManual;
+      el.copiarEstado.textContent = estadoCopia;
+    }
+    function respaldo() { listo(copiarConTextarea(llave)); }
+    try {
+      if (window.navigator.clipboard && typeof window.navigator.clipboard.writeText === 'function') {
+        window.navigator.clipboard.writeText(llave).then(function () { listo(true); }, respaldo);
+        return;
+      }
+    } catch (e) { /* sigue con el respaldo */ }
+    respaldo();
+  }
+
+  function borrarRecibo() {
+    guardado = {};
+    persistir();
+    datos = I.datosIniciales();
+    el.apto.value = '';
+    el.punto.value = '';
+    confirmarBorrado = false;
+    recuperado = false;
+    envio = null;
+    avisos = [];
+    mostrarErrores = false;
+    estadoCopia = '';
+    pintar();
+    window.scrollTo(0, 0);
+    pedirDisponibilidad();
+  }
+
+  function conectar() {
+    el.form.addEventListener('submit', alEnviar);
+    el.nombre.addEventListener('input', function () { cambiar('cliente_nombre', el.nombre.value); });
+    el.telefono.addEventListener('input', function () { cambiar('telefono', el.telefono.value); });
+    el.nota.addEventListener('input', function () { cambiar('nota_cliente', el.nota.value); });
+    el.trampa.addEventListener('input', function () { cambiar('campo_extra', el.trampa.value); });
+    el.apto.addEventListener('input', function () {
+      if (datos.entrega_tipo === 'APARTAMENTO') cambiar('apto_torre', el.apto.value);
+    });
+    el.punto.addEventListener('change', function () {
+      if (datos.entrega_tipo === 'PUNTO_ENCUENTRO') cambiar('apto_torre', el.punto.value);
+    });
+    for (var i = 0; i < radiosEntrega.length; i++) {
+      radiosEntrega[i].addEventListener('change', function () {
+        if (!sePuedeEditar()) return;
+        var entrega = valorRadio(radiosEntrega);
+        datos = I.conCampo(I.conCampo(datos, 'entrega_tipo', entrega), 'apto_torre', aptoSegunEntrega(entrega));
+        avisos = [];
+        pintar();
+      });
+    }
+    for (var j = 0; j < radiosMetodo.length; j++) {
+      radiosMetodo[j].addEventListener('change', function () { cambiar('metodo_previsto', valorRadio(radiosMetodo)); });
+    }
+    function contador(boton, campo, paso) {
+      boton.addEventListener('click', function () {
+        if (!sePuedeEditar()) return;
+        datos = I.cambiarCantidad(datos, campo, paso, disp.datos);
+        avisos = [];
+        pintar();
+      });
+    }
+    contador(el.vasosMenos, 'cantidad', -1);
+    contador(el.vasosMas, 'cantidad', 1);
+    contador(el.pasasMenos, 'cantidad_con_pasas', -1);
+    contador(el.pasasMas, 'cantidad_con_pasas', 1);
+    el.pedirSolo.addEventListener('click', function () {
+      if (!sePuedeEditar()) return;
+      var vf = I.vistaFormulario(datos, disp.datos, disp.cargando, disp.fallo, guardado);
+      if (vf.pedirSolo !== null) datos = I.fijarCantidad(datos, vf.pedirSolo);
+      pintar();
+    });
+    el.reintentarEnvio.addEventListener('click', function () {
+      if (I.vistaPrincipal(guardado) !== 'PENDIENTE') return;
+      enviarIntento();
+    });
+    el.reintentarCarga.addEventListener('click', pedirDisponibilidad);
+    el.reintentarActualizar.addEventListener('click', pedirDisponibilidad);
+    el.llaveReintentar.addEventListener('click', pedirDisponibilidad);
+    el.copiar.addEventListener('click', copiarLlave);
+    el.otroPedido.addEventListener('click', function () { confirmarBorrado = !confirmarBorrado; pintar(); });
+    el.otroBorrar.addEventListener('click', borrarRecibo);
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') { pintar(); pedirDisponibilidad(); }
+    });
+    window.addEventListener('pageshow', function (ev) {
+      if (ev.persisted) { pintar(); pedirDisponibilidad(); }
+    });
+    window.setInterval(function () {
+      if (I.vistaPrincipal(guardado) === 'RECIBO') pintar();
+    }, I.REFRESCO_RECIBO_MS);
+  }
+
+  function iniciar() {
+    guardado = I.leerGuardado(leerAlmacen(), Date.now());
+    persistir();
+    var vista = I.vistaPrincipal(guardado);
+    recuperado = vista === 'RECIBO';
+    if (vista === 'PENDIENTE') datos = I.datosDesdePayload(guardado.pendiente.payload);
+    conectar();
+    pintar();
+    if (vista === 'PENDIENTE') el.envio.scrollIntoView({ block: 'center' });
+    pedirDisponibilidad();
+  }
+
+  iniciar();
+})();
+</script>
+</body>
+</html>
