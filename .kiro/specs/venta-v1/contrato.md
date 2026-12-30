@@ -1,4 +1,4 @@
-# Contrato de datos y reglas: venta-v1 (v7)
+# Contrato de datos y reglas: venta-v1 (v8)
 
 ## 1. Alcance
 - Un producto: `MEDIANO`. `negocio_id` = `arroz-2026`.
@@ -7,7 +7,7 @@
 - Sin preventa: sin stock, el pedido queda `EN_ESPERA`.
 - Descuentos y reseñas quedan **fuera de v1**: el total es siempre `cantidad × precio_cop` (un descuento manual descuadraría `Pagos`).
 - Por defecto: máximo 4 vasos, vida útil 48 h y reserva de 30 min; manda lo que diga §2. La reserva es el plazo para confirmar y pagar, no para recoger.
-- Despliegue: Apps Script V8 (`src/appsscript.json`). En el editor web de Apps Script, `src/Dominio.js` se pega como `Dominio.gs`. Paleta y estilo visual pertenecen exclusivamente al Prompt 3 (no inventar colores ni textos fijos en código fuera del Prompt 3).
+- Despliegue: Apps Script V8 (`src/appsscript.json`). En el editor web de Apps Script, `src/Dominio.js` se pega como `Dominio.gs`. Paleta y estilo visual pertenecen exclusivamente al diseño de `src/index.html` (no inventar colores nuevos ni textos fijos fuera de lo especificado en §6.1).
 
 ## 2. Pestañas y columnas
 - `Config`: clave, valor, descripcion
@@ -24,7 +24,7 @@
 
 - **Nota operativa sobre `Resumen`:** sus fórmulas usan `Venta_rapida!$J$2:$J$1000=""` y `$A$2:$A$1000=TRUE`. Si una fila `VENTA` falla a mitad de camino (ya escribió `Pagos`/`Movimientos` pero `procesado_en` sigue vacío y `listo_check` quedó `TRUE`), `Resumen` doble-cuenta caja y vasos hasta que la fila se reintente y selle.
 - `Config`: las del archivo más `inicio_sistema` (fecha y hora en que empieza a operar `alEditar`), `nombre_venta` y `puntos_encuentro`. Al leer `Config`, `whatsapp_contacto`, `llave_pago`, `titular_llave`, `proxima_tanda_texto`, `msg_aviso_datos`, `nombre_venta` y `puntos_encuentro` se normalizan siempre a string recortado (tolerando si Sheets guardó `whatsapp_contacto` como número).
-- `puntos_encuentro`: texto separado por `|`. Se recorta cada punto y se descartan los vacíos, repetidos o de más de 30 caracteres.
+- `puntos_encuentro`: texto separado por `|`. Se recorta cada punto y se descartan los vacíos, repetidos o de más de 30 caracteres. Admite la entrada reservada exacta `Otro lugar`: en la UI se muestra como `"Otro lugar (solo dentro del conjunto)"`, se guarda en `apto_torre` como `Otro lugar` y el detalle escrito por el cliente viaja en `nota_cliente` como segmento `Otro lugar: <texto>` (§6.1). El nombre del conjunto no se escribe en el código público; si se quiere mostrar, va en `Config`. Si `Otro lugar` falta en `puntos_encuentro`, el cliente no la inyecta (degradación limpia).
 - **Filas, casillas y formato de hoja:**
   - `Items` debe tener filas de datos vacías (nunca solo la fila 1 de encabezados).
   - En el archivo base las casillas `_check` llegan hasta la fila 200 y cuentan como contenido: **no usar `appendRow` ni `getLastRow`**. Escribir en la primera fila cuya clave esté vacía (`pedido_id`, `lote_id`, `tipo`, `item_id`, `pago_id`, `mov_id`).
@@ -45,9 +45,9 @@
 - `src/Dominio.js`: JavaScript puro (sin APIs de Google ni de Node, sin `import`/`export`, sin campos `#`, sin `new Date()` sin argumentos). Cada operación recibe `(estado, datos, ahoraMs)`; `estado` tiene `config`, `productos`, `lotes`, `movimientos`, `pedidos`, `items` y `pagos`. Devuelve `{ ok, mensaje, cambios: { insertar, actualizar } }`. No muta la entrada. Si `ok` es falso, no hay cambios. Todo vive en `const Dominio = { ... }` (sin funciones sueltas de nivel superior). Compara estados e IDs usando `_norm()`/`_trim()`. Describe el **estado final deseado** (no emite `actualizar` artificiales de 3 pasos sobre pedidos recién creados). `datos` es la entrada de la acción; para Lotes y Venta_rapida, `datos.fila` es el contenido de la fila y `datos.filaNum` su número. Excepción: `disponibilidad` devuelve un objeto plano (§6).
 - IDs: `P-0001`, `L-001`, `I-0001`, `PG-0001`, `M-0001`; el siguiente es el máximo del número tras el guion + 1 (comparación numérica). Para `P-`, el máximo se busca en Pedidos, Items, Pagos y Movimientos.
 - `src/RepoSheets.gs`: acceso a Sheets siempre por nombre de encabezado (fila 1), sin funciones públicas (todo termina en `_`). Ejecuta el protocolo físico de escritura de 3 pasos (§8) mediante la función pura `repoPlanificarCambios_(cambios)` (sin APIs de Google, testeable en Node con `vm`).
-- `src/Telegram.gs`: texto plano sin `parse_mode`, `try/catch`, `muteHttpExceptions`, todo termina en `_`. Valida HTTP 200–299 **y** `JSON.parse(body).ok === true`. Construye el texto desde la fila saneada, nunca desde `datos` crudos. Un fallo nunca cancela un pedido ni lanza excepción.
+- `src/Telegram.gs`: texto plano sin `parse_mode`, `try/catch`, `muteHttpExceptions`, todo termina en `_`. Valida HTTP 200–299 **y** `JSON.parse(body).ok === true`. Construye el texto desde la fila saneada, nunca desde `datos` crudos. Formatea únicamente la línea `Total` con `telegramCOP_(v)` (valida `typeof v === 'number' && isFinite(v)`, redondea y separa miles manualmente con `'.'` anteponiendo `'$'`, sin `toLocaleString`; para cualquier otro valor usa `telegramTxt_(v)`). Un fallo nunca cancela un pedido ni lanza excepción.
 - `src/Code.gs`: únicas funciones públicas `doGet`, `obtenerDisponibilidad`, `crearPedido` y `alEditar`. Todo lo demás termina en `_`.
-- `src/index.html` (Prompt 3): un solo archivo para `HtmlService`, sin React/Next/CDNs/npm.
+- `src/index.html`: un solo archivo para `HtmlService`, sin React/Next/CDNs/npm, con exactamente 2 etiquetas `<script>` (`id="logica"` pura + script del DOM).
 
 ## 4. Stock
 | Movimiento | Signo | referencia_id | lote_id |
@@ -99,7 +99,7 @@ Resultado:
 
 Alerta por Telegram:
 - Se envía **fuera** del bloqueo (§8) si se insertó un pedido nuevo **o** si se completó un pedido `WEB` incompleto cuya celda `alerta_enviada` estaba vacía. No se reenvía en recibos de pedidos ya completos.
-- Texto plano tomado de la fila saneada: `pedido_id`, `estado_pedido`, `resumen`, `cliente_nombre`, `telefono`, `entrega_tipo`, `apto_torre`, `metodo_previsto`, `nota_cliente` (si existe) y `total_calculado_cop`.
+- Texto plano tomado de la fila saneada: `pedido_id`, `estado_pedido`, `resumen`, `cliente_nombre`, `telefono`, `entrega_tipo`, `apto_torre`, `metodo_previsto`, `nota_cliente` (si no está vacía; puede contener los segmentos `Otro lugar: …` y `Hora de entrega: …` separados por `' | '`) y `total_calculado_cop` formateado en COP (`Total: $10.000`, sin afectar ninguna otra línea).
 
 ## 6. Otras funciones públicas y manifiesto
 - `src/appsscript.json`: `timeZone: "America/Bogota"`, `dependencies: {}`, `exceptionLogging: "STACKDRIVER"`, `runtimeVersion: "V8"`, `webapp: { executeAs: "USER_DEPLOYING", access: "ANYONE_ANONYMOUS" }`.
@@ -111,20 +111,34 @@ Alerta por Telegram:
   - Stock inconsistente: `acepta_pedidos` falso y `stock_disponible` `0`; el precio sigue siendo el real.
   - Solo `config.acepta_pedidos` falso: `stock_disponible` es el real.
 
-### 6.1 Contrato de interfaz web (`src/index.html` — SOLO para Prompt 3; NO implementar en Prompt 2.5)
+### 6.1 Contrato de interfaz web (`src/index.html` — implementado; ver §10.4)
 - Pantalla única celular primero; textos vacíos tras `.trim()` ocultan su bloque (`llave_pago`, `whatsapp_contacto`, `proxima_tanda_texto`, `msg_aviso_datos`, `nombre_venta`, `producto_nombre`). Sin bloque vacío de foto si no existe foto real.
 - `idempotency_key`: generada con `crypto.getRandomValues` (nunca `Math.random`), 16–64 caracteres `[A-Za-z0-9-]`, **sin empezar por `-` ni por `VR-`**. Se crea al enviar si no existe.
 - Persistencia (`localStorage` en `try/catch` con copia en memoria):
   - Antes de llamar a `crearPedido`, guardar envío pendiente con `guardado_en` = hora del **primer** envío de esa clave (reintentar no la cambia) y bloquear el formulario.
-  - `ok:true`: guardar solo `pedido_id`, `estado_pedido`, `total_calculado_cop`, `reservado_hasta`, `resumen`, `metodo_previsto`, `guardado_en` y `vence_local`; borrar el pendiente.
+  - `ok:true`: guardar solo `pedido_id`, `estado_pedido`, `total_calculado_cop`, `reservado_hasta`, `resumen`, `metodo_previsto`, `guardado_en` y `vence_local` (**exactamente 8 campos**, sin lugar, hora ni datos personales); borrar el pendiente.
   - `ok:false` del intento vigente: borrar pendiente y clave, desbloquear y mostrar mensaje con formulario intacto.
   - Fallo/excepción/timeout: **conservar** pendiente y clave; mostrar reintentar.
   - Numerar los intentos: ignorar fallos y `ok:false` de intentos anteriores.
   - Al abrir: descartar pendiente > 6 h y recibo > 48 h. Con recibo, mostrar `"Guardado: el estado puede haber cambiado"`.
 - `vence_local` (`calcularVence(reservadoHasta, ttlMin, referenciaMs)`): si `reservado_hasta` es nulo o inválido → `null` (nunca pagable). Si `ttl_reserva_min > 0` → `guardado_en + ttl_reserva_min × 60000`; si no → `reservado_hasta`. Vencido si `ahora >= vence_local`. La hora mostrada (`Intl.DateTimeFormat('es-CO', { timeZone: 'America/Bogota', hour: 'numeric', minute: '2-digit', hour12: true })`) es ese mismo `vence_local`.
-- Recibo: `NUEVO` vigente + `LLAVE` muestra llave seleccionable, titular, Copiar (con respaldo si falla `clipboard`), hora límite y aviso `"Envía el comprobante por WhatsApp. Si ya pagaste, no transfieras otra vez"`. `NUEVO` con `reservado_hasta` nulo/inválido nunca es pagable. Un estado `"cerrado"` o un fallo al consultar disponibilidad nunca reemplazan un recibo/pendiente visible; al llegar disponibilidad nueva, redibuja también el recibo visible. Reevaluar vencimiento al volver a la pestaña.
-- WhatsApp: quitar espacios, guiones, paréntesis y `+`; 10 dígitos con `3` → anteponer `57`; 12 con `57` → igual; otro formato → ocultar botón.
-- `cantidad > stock_disponible > 0`: avisar que todo el pedido quedaría en espera y ofrecer `"Pedir solo N"`.
+- Recibo: `NUEVO` vigente + `LLAVE` muestra llave seleccionable, titular, Copiar (con respaldo si falla `clipboard`), hora límite y aviso `"Envía el comprobante por WhatsApp. Si ya pagaste, no transfieras otra vez"`. `NUEVO` con `reservado_hasta` nulo/inválido nunca es pagable. Se añade un párrafo estático `#recibo-entrega` (`avisoEntregaRecibo(tipo)`, sin modificar `mensajesRecibo` ni los 8 campos, y sin eco de la hora):
+  - `NUEVO_LLAVE` / `NUEVO_EFECTIVO`: `"Ese plazo es solo para pagar o confirmar. Te contactamos para acordar la hora y el lugar de entrega."`
+  - `CONFIRMADO`: `"Te contactamos para acordar la hora y el lugar de entrega."`
+  - `EN_ESPERA`: `"Cuando haya vasos te contactamos para acordar la entrega."`
+  - Otros tipos: sin párrafo.
+  Un estado `"cerrado"` o un fallo al consultar disponibilidad nunca reemplazan un recibo/pendiente visible; al llegar disponibilidad nueva, redibuja también el recibo visible. Reevaluar vencimiento al volver a la pestaña.
+- WhatsApp: quitar espacios, guiones, paréntesis y `+`; 10 dígitos con `3` → anteponer `57`; 12 con `57` → igual; otro formato → ocultar botón. El enlace `wa.me` y su texto prellenado nunca incluyen nombre, teléfono, apartamento, lugar ni hora.
+- **Pasas:** etiqueta `"De esos vasos, ¿cuántos llevan pasas?"`. Ayuda `#ayuda-pasas` combina la línea viva `textoPasas(cantidad, pasas)` en singular/plural (`"Tu vaso va sin pasas."`, `"Tus N vasos van sin pasas."`, `"Tu vaso lleva pasas."`, `"Tus N vasos llevan pasas."`, `"P vaso lleva / P vasos llevan pasas y S va / S van sin pasas."`) con la línea fija `"Las pasas no suman vasos ni cuestan extra."`.
+- **Stock insuficiente (`cantidad > stock_disponible > 0`):** avisa que todo el pedido quedaría en espera y ofrece `"Pedir solo N"`, cuidando concordancia: `stock === 1` → `"Queda 1 vaso disponible. Si pides X, TODO el pedido quedaría en lista de espera."`; `stock >= 2` → `"Quedan N vasos disponibles. Si pides X, TODO el pedido quedaría en lista de espera."`.
+- **Datos paralelos (`extras`):** `datos` conserva exactamente sus 9 claves. Los campos nuevos viven en `extras` (`{ lugar_otro: '', hora_opcion: '', hora_otra: '' }`) con funciones puras `extrasIniciales()` y `conExtra(extras, campo, valor)`. `armarPayload(datos, disp, clave, extras)` recibe `extras` como 4.º parámetro opcional y devuelve siempre exactamente 10 campos.
+- **Otro lugar (`PUNTO_OTRO = 'Otro lugar'`):** nunca se inyecta desde el cliente; solo aparece si `disponibilidad.puntos_encuentro` contiene exactamente `Otro lugar` (si `puntos_encuentro` está vacío, todo el grupo se oculta). La opción se muestra con `etiquetaPunto(v)` (`"Otro lugar (solo dentro del conjunto)"`) y mantiene `value="Otro lugar"`. Al seleccionarla, se muestra `#lugar-otro` (`"¿Cuál lugar?"`, ayuda `"Solo dentro del conjunto."`, 1 a 40 caracteres tras limpiar; obligatorio mientras esté activo).
+- **Hora aproximada opcional (`HORAS`, `HORA_OTRA = '__OTRA__'`):** opciones `"Sin preferencia (coordinamos contigo)"`, `"Mañana (8 a. m. a 12 m.)"`, `"Mediodía (12 m. a 2 p. m.)"`, `"Tarde (2 a 6 p. m.)"`, `"Noche (6 a 8 p. m.)"` y `"Otra hora (escríbela)"` (caja de 1 a 20 caracteres, obligatoria si está activa). Solo visible cuando el pedido sería `NUEVO` (`estadoDisponibilidad === 'CON_STOCK'` y `cantidad <= stock_disponible`); en `EN_ESPERA` o `SIN_STOCK` se oculta. Microtexto: `"Es solo una hora aproximada para coordinar. Tu vaso se aparta {ttl} minutos: paga o confirma antes de que termine."` (`ttl_reserva_min` válido o `30`).
+- **Nota compuesta (`componerNota`) y presupuesto dinámico (`validarExtras` / `validarTodo`):** `limpiarLibre` colapsa `\s+` a `' '`, reemplaza `'|'` por `'/'` y recorta. Partes en orden unidas por `' | '`: `Otro lugar: <texto>` (si `lugarActivo` y no vacío), `Hora de entrega: <valor>` (si `horaVisible` y elegida), `<nota_cliente>` (si no vacía). Sin lugar ni hora devuelve exactamente `nota_cliente.trim()` (y conserva el error `"La nota puede tener hasta 200 caracteres."`). Presupuesto disponible para la nota: `max(0, 200 - (base.length + (base ? 3 : 0)))`; con lugar u hora, el error dice `"Con el lugar y la hora, tu nota puede tener hasta N caracteres."` (el tope nunca es negativo). Los campos ocultos no se validan. El servidor sigue blindando fórmulas (`_blindarTexto`).
+- **Limitación aceptada (pendiente):** durante un envío pendiente (incluso sin recargar), el textarea de nota muestra la nota compuesta enviada. Si se recarga con un pendiente y luego el servidor lo rechaza, lugar y hora permanecen dentro del textarea de nota (`datosDesdePayload` no los separa).
+- **Celular (`diagnosticarTelefono` / `vistaTelefono`):** `type="tel"`, `inputmode="tel"`, sin `maxlength` y sin reescribir el valor al escribir. `OK` delega en `normalizarTelefono(texto) !== null` (coherencia con el servidor). Estados: `VACIO`, `CORTO`, `LARGO`, `PREFIJO`, `EXTRANJERO`, `CARACTERES`, `OK`. `CORTO` solo se muestra tras salir del campo (`blur`, `telefonoTocado`) o al enviar; errores concluyentes se muestran al escribir (`aria-live="polite"`). En `VACIO`, `vistaTelefono` devuelve `''` y `validar` devuelve `"Escribe tu celular de 10 dígitos (empieza por 3)."`. `digitos` en `EXTRANJERO` y `CARACTERES` cuenta los dígitos escritos. Nota conocida: `"+"` o `"+5"` al empezar a teclear `"+57"` pueden mostrar brevemente el aviso de número extranjero.
+- **Estado `CERRADO` (`vistaCerrado`):** sin polling ni `setInterval`. Mantiene título `"Por ahora no estamos recibiendo pedidos"`, muestra `"Próxima tanda: {proxima_tanda_texto}"` solo si hay texto, ayuda `"Vuelve a abrir esta página o toca \"Revisar de nuevo\"."`, botón `"Revisar de nuevo"` (`"Revisando…"` deshabilitado mientras `cargando`, reutiliza `pedirDisponibilidad`) y `"Última revisión: {hora}"`. Tres estados de `whatsapp_contacto`: `VALIDO` (invitación `"¿Dudas o quieres saber cuándo hay más? Escríbenos."` + botón con `TEXTOS.waCerrado` = `"Hola, quiero saber cuándo habrá arroz con leche."`), `INVALIDO` (`"Búscanos para confirmar"`, sin invitación), `OCULTO` (nada). Sin precio, sin botón de envío y sin promesa de lista de espera.
+- **Invariantes técnicos:** en `logica` no pueden aparecer `window`, `document`, `google`, `localStorage`, `navigator`, `setTimeout`, `setInterval`, `Date.now`, `new Date()` sin argumentos, backticks ni `Math.random`. Toda línea con `localStorage` permanece en `try/catch`. Sin `innerHTML`, `url(`, `<img>` ni `<link>`. Única URL externa: `https://wa.me/`. Toda función nueva en `logica` es pura y se exporta en `Interfaz`. Las 2 llamadas existentes a `google.script.run` no se amplían.
 
 ## 7. `alEditar`
 - Disparador **instalable** (no se llama `onEdit`).
@@ -192,10 +206,10 @@ Todos, si salen bien, llenan `procesado_en`.
 - No ordenar ni borrar filas en las pestañas operativas.
 
 ## 9. Datos personales
-Nombre, teléfono y apartamento se borran el 15 de enero de 2027, también en las copias. En el navegador del cliente (Prompt 3), un envío pendiente se descarta a las 6 h y un recibo sin datos personales a las 48 h.
+Nombre, teléfono y apartamento se borran el 15 de enero de 2027, también en las copias. En el navegador del cliente, un envío pendiente se descarta a las 6 h y un recibo sin datos personales a las 48 h.
 
 ## 10. Pruebas de aceptación
-`[D]`: `node --test tests/dominio.test.js`. `[R]`: `node --test tests/repo.test.js` y `tests/regresion_repo.test.js` (Node `vm`, sin `npm`). `[H]`: hoja `PRUEBAS` o desplegado. `[F]`: **Prompt 3 (por crear; NO crear en Prompt 2.5)**.
+`[D]`: `node --test tests/dominio.test.js`. `[R]`: `node --test tests/repo.test.js` y `tests/regresion_repo.test.js` (Node `vm`, sin `npm`). `[H]`: hoja `PRUEBAS` o desplegado. `[F]`: `node --test tests/front.test.js`, `tests/telegram_texto.test.js` y `tests/puente_front_dominio.test.js` (Node `vm`, sin `npm`).
 
 ### 10.1 Pruebas `[D]` — `tests/dominio.test.js`
 **Existentes v6 (`P1–P49`):**
@@ -310,19 +324,46 @@ Además de `P3`, `P8`, `P14`, `P16`, `P18` y `P22` de §10.1:
 | H5 | H | `Lotes` (`coccion` + `envasar`) + `Venta_rapida` `VENTA` sin `hora` → `hora` en segundos enteros, `Pedidos` `ENTREGADO`/`VERIFICADO`, `Pagos`, `Movimientos`, `procesado_en` y `Resumen` sin doble conteo |
 | H6 | H | Corte manual en `Pedidos` (fila presencial con `VR-<fila>-<hora_seg>`, `estado_pedido`/`estado_pago`/`entregado_en` vacíos): `cancelar_check` la cancela; o `listo_check` en `Venta_rapida` la completa sin duplicar |
 
-### 10.4 Pruebas `[F]` — Frontend `src/index.html` y `tests/front.test.js` (**PENDIENTES: crear en Prompt 3, NO en Prompt 2.5**)
+### 10.4 Pruebas `[F]`, Telegram y puente — `tests/front.test.js`, `tests/telegram_texto.test.js` y `tests/puente_front_dominio.test.js`
 | # | Tipo | Situación → resultado |
 |---|---|---|
 | F1 | F | `generarClave(cripto)`: 16–64 chars `[A-Za-z0-9-]`, nunca empieza por `-` ni por `VR-`, usa `crypto.getRandomValues` |
 | F2 | F | `numeroWhatsapp(texto)`: limpia espacios/guiones/paréntesis/`+`; 10 dígitos con `3` → `57...`; 12 con `57` → igual; otro → oculta botón |
-| F3 | F | `validar(datos, disponibilidad)`: `trim` antes de medir; `cantidad > stock_disponible > 0` avisa y ofrece `"Pedir solo N"`; `APARTAMENTO`, `PUNTO_ENCUENTRO` y pasas inactivas |
+| F3 | F | `validar(datos, disponibilidad)`: `trim` antes de medir; `cantidad > stock_disponible > 0` avisa (`"Queda 1 vaso disponible…"` para stock `1`) y ofrece `"Pedir solo N"`; `APARTAMENTO`, `PUNTO_ENCUENTRO` y pasas inactivas |
 | F4 | F | `armarPayload(datos, disponibilidad, clave)`: campos exactos de §5, sin total enviado por cliente |
 | F5 | F | `calcularVence(reservadoHasta, ttlMin, referenciaMs)`: `reservado_hasta` nulo/inválido → `null` (nunca pagable); con `ttlMin > 0` usa `guardado_en + ttlMin × 60000` (mismo `guardado_en` al reintentar); sin `ttlMin` usa `reservado_hasta`; vencido si `ahora >= venceLocalMs` |
 | F6 | F | `vistaRecibo(respuesta, metodo, ahoraMs, venceLocalMs)`: cada fila del recibo; reloj adelantado en primer envío y en reintento |
 | F7 | F | Textos vacíos tras `.trim()` ocultan su bloque (`llave_pago`, `whatsapp_contacto`, `proxima_tanda_texto`, `msg_aviso_datos`, `nombre_venta`, `producto_nombre`) |
-| F8 | F | Clave se conserva tras fallo/timeout/excepción y cambia solo tras `ok:false` o `"Hacer otro pedido"`; intentos numerados ignoran respuestas tardías; caducidad 6 h pendiente / 48 h recibo; `localStorage` con respaldo en memoria |
+| F8 | F | Clave se conserva tras fallo/timeout/excepción y cambia solo tras `ok:false` o `"Hacer otro pedido"`; intentos numerados ignoran respuestas tardías; caducidad 6 h pendiente / 48 h recibo; `localStorage` con respaldo en memoria. Prueba adicional F8 verifica que las funciones puras nuevas de Fase A y Fase B no mutan sus argumentos |
 | F9 | F | `"Cerrado"` o fallo de disponibilidad no reemplazan un recibo/pendiente visible; al llegar disponibilidad nueva sí redibuja el recibo; reevalúa vencimiento al volver a la pestaña |
 | F10 | F | Hora formateada en `America/Bogota` (`es-CO`, `hour12: true`); Copiar llave con respaldo si falla `clipboard` |
 | F11 | H/F | Desplegado en celular real (incógnito sin sesión Google): timeout/modo avión conserva clave, botón WhatsApp funciona y contraste legible al sol |
+| F12 | F | `textoPasas`: 8 combinaciones (todos los singulares y plurales) vía `vistaFormulario.textoPasas` |
+| F13 | F | Aviso de stock: `1` → `"Queda 1 vaso disponible…"`, `2` y `5` → `"Quedan …"` |
+| F14 | F | `diagnosticarTelefono` (tabla exacta + invariante `(estado==='OK') === (normalizarTelefono(x) !== null)` para ≥15 entradas), `vistaTelefono` (`CORTO` según `tocado`, `VACIO` → `''`), mensajes de `validar` (incluido `VACIO`) y prueba estática del campo celular (sin `maxlength`, `aria-live="polite"`) |
+| F15 | F | `vistaCerrado`: 3 estados de `whatsapp_contacto` (`OCULTO`, `INVALIDO`, `VALIDO`), tanda vacía vs con texto y ausencia de `'$'`, `'Enviar'` y `"lista de espera"` |
+| F16 | F | `datos` conserva exactamente 9 claves; `componerNota` (8 combinaciones, limpieza de espacios/saltos/`|`, `'=1+1'` sola, prefijo fijo cuando hay lugar u hora) |
+| F17 | F | Presupuesto dinámico de nota (`lugar` 40 + `hora` otra 20 + `nota` = disponible → largo 200; `+1` → error con `N`), `presupuestoNota` nunca `< 0`, sin extras 200 válido / 201 inválido y `validarExtras` |
+| F18 | F | Visibilidad: `horaVisible` falso en `EN_ESPERA`/`SIN_STOCK`, `mostrarLugarOtro` solo con `Otro lugar` presente en `puntos_encuentro`, `puntos_encuentro` vacío, `vistaExtras` todo falso con pendiente y prueba estática del DOM |
+| F19 | F | Privacidad: recibo tras `aplicarRespuesta` tiene 8 campos sin lugar ni hora; `textoWhatsapp(recibo)` no los contiene; `avisoEntregaRecibo` devuelve `''` para `CANCELADO`, `ENTREGADO`, `NUEVO_VENCIDO` y `DESCONOCIDO` |
 
-**Publicar** solo si todo pasa. Corte técnico: 30 de diciembre de 2026, 3:00 p. m.
+**Roturas automáticas en memoria (`ROTURAS 1–9` en `tests/front.test.js`, todas con fragmento único en `logica` y fallo por `AssertionError`):**
+- `1–5`: originales intactas (intento vigente, `calcularVence`, `NUEVO_VENCIDO`, `getRandomValues`, `vistaPrincipal`).
+- `6` (singular): rompe condición `stock === 1` en `textoExcede` → `verificarSingular`.
+- `7` (teléfono): reemplaza atajo `normalizarTelefono(texto) !== null` por `/^\d{10}$/` en `diagnosticarTelefono` → `verificarTelefono`.
+- `8` (presupuesto): cambia `200` por `250` en el cálculo de `disponible` → `verificarPresupuestoNota`.
+- `9` (hora visible): hace que `horaVisible` ignore el stock (`true` siempre) → `verificarHoraVisible`.
+
+**Pruebas de texto de Telegram (`tests/telegram_texto.test.js`, Node `vm` cargando solo `src/Telegram.gs`, 3 pruebas):**
+- `Total` en COP (`10000` → `"Total: $10.000"`, `1234567` → `"$1.234.567"`) sin `toLocaleString`, manteniendo intactas las demás líneas del mensaje.
+- `Nota:` en texto plano (solo hora, solo nota, compuesta con `Otro lugar: ... | Hora de entrega: ... | ...`; vacía/espacios se omite; `Lugar: Otro lugar` presente).
+- Envío sin `parse_mode`.
+
+**Prueba puente front–dominio (`tests/puente_front_dominio.test.js`, Node `vm` cargando `logica` + `src/Dominio.js` real, 18 pruebas):**
+- 16 casos distintos (cada uno con `idempotency_key` y teléfono normalizado distintos; caso 11 usa `300 000 0002`), cubriendo las 3 entregas, `'Otro lugar'` de 40 caracteres, hora `OTRA` de 20 caracteres, nota al límite exacto del presupuesto, `'=1+1'` sola y teléfonos con `+57`/espacios.
+- Verificación de largos, `apto_torre === 'Otro lugar'` y nota guardada (o con `'` inicial si empieza por `=`).
+- Caso negativo: `'Otro lugar'` cuando `puntos_encuentro` no lo incluye → `validarTodo.ok === false`.
+
+**Última corrida local verificada:** `153/153` pruebas en verde (`0` fallos, `0` omitidas, `0` canceladas). Falta verificación manual `[H]` en celular real y hoja `PRUEBAS`.
+
+**Publicar** solo si todo pasa. Corte técnico: 30 de diciembre de 2026, 8:00 p. m.
