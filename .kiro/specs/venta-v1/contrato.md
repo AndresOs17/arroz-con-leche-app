@@ -1,4 +1,4 @@
-# Contrato de datos y reglas: venta-v1 (v9)
+# Contrato de datos y reglas: venta-v1 (v10)
 
 ## 1. Alcance
 - Un producto: `MEDIANO`. `negocio_id` = `arroz-2026`.
@@ -14,11 +14,11 @@
 - `Productos`: producto_id, negocio_id, nombre, capacidad_oz, precio_cop, activo
 - `Insumos`: insumo_id, negocio_id, nombre, unidad, costo_unitario_ref_cop, activo
 - `Lotes`: coccion_check, envasar_check, lote_id, negocio_id, cocinado_en, vence_en, volumen_neto_ml, vasos_a_envasar, costo_total_lote_cop, nota, mensaje
-- `Movimientos`: mov_id, negocio_id, creado_en, tipo, referencia_id, lote_id, pedido_id, cantidad, costo_cop, nota
+- `Movimientos`: mov_id, negocio_id, creado_en, tipo, referencia_id, lote_id, pedido_id, cantidad, costo_cop, nota, req_id
 - `Pedidos`: confirmar_check, verificado_check, entregar_check, cancelar_check, devuelto_check, pedido_id, cliente_nombre, resumen, total_calculado_cop, metodo_previsto, estado_pedido, estado_pago, mensaje, telefono, entrega_tipo, apto_torre, canal, creado_en, reservado_hasta, entregado_en, nota_cliente, alerta_enviada, idempotency_key, negocio_id, atendido_por
 - `Items`: item_id, pedido_id, negocio_id, producto_id, cantidad, con_pasas, precio_unit_cop
 - `Pagos`: pago_id, pedido_id, negocio_id, registrado_en, monto_cop, metodo_real, estado, referencia_manual
-- `Venta_rapida`: listo_check, tipo, cantidad, cantidad_con_pasas, medio_pago, total_cop, hora, atendido_por, nota, procesado_en, mensaje
+- `Venta_rapida`: listo_check, tipo, cantidad, cantidad_con_pasas, medio_pago, total_cop, hora, atendido_por, nota, procesado_en, mensaje, req_id
 
 `Resumen`, `Costo_beneficio` y `Leeme` no se tocan.
 
@@ -46,7 +46,8 @@
 - IDs: `P-0001`, `L-001`, `I-0001`, `PG-0001`, `M-0001`; el siguiente es el máximo del número tras el guion + 1 (comparación numérica). Para `P-`, el máximo se busca en Pedidos, Items, Pagos y Movimientos.
 - `src/RepoSheets.gs`: acceso a Sheets siempre por nombre de encabezado (fila 1), sin funciones públicas (todo termina en `_`). Ejecuta el protocolo físico de escritura de 3 pasos (§8) mediante la función pura `repoPlanificarCambios_(cambios)` (sin APIs de Google, testeable en Node con `vm`).
 - `src/Telegram.gs`: texto plano sin `parse_mode`, `try/catch`, `muteHttpExceptions`, todo termina en `_`. Valida HTTP 200–299 **y** `JSON.parse(body).ok === true`. Construye el texto desde la fila saneada, nunca desde `datos` crudos. Formatea únicamente la línea `Total` con `telegramCOP_(v)` (valida `typeof v === 'number' && isFinite(v)`, redondea y separa miles manualmente con `'.'` anteponiendo `'$'`, sin `toLocaleString`; para cualquier otro valor usa `telegramTxt_(v)`). Un fallo nunca cancela un pedido ni lanza excepción.
-- `src/Code.gs`: únicas funciones públicas `doGet`, `obtenerDisponibilidad`, `crearPedido` y `alEditar`. Todo lo demás termina en `_`.
+- `src/Code.gs`: únicas funciones públicas `doGet`, `obtenerDisponibilidad`, `crearPedido`, `alEditar` y `adminEjecutar`. Todo lo demás termina en `_`.
+- Panel (§11): `src/Admin.gs` y `src/admin.html`.
 - `src/index.html`: un solo archivo para `HtmlService`, sin React/Next/CDNs/npm, con exactamente 2 etiquetas `<script>` (`id="logica"` pura + script del DOM).
 
 ## 4. Stock
@@ -103,7 +104,7 @@ Alerta por Telegram:
 
 ## 6. Otras funciones públicas y manifiesto
 - `src/appsscript.json`: `timeZone: "America/Bogota"`, `dependencies: {}`, `exceptionLogging: "STACKDRIVER"`, `runtimeVersion: "V8"`, `webapp: { executeAs: "USER_DEPLOYING", access: "ANYONE_ANONYMOUS" }`.
-- `doGet(e)`: sirve `index` (`index.html`) con `addMetaTag('viewport', 'width=device-width, initial-scale=1')`.
+- `doGet(e)`: con `e.parameter.vista === 'admin'` sirve `admin.html` (sin datos); en cualquier otro caso, `index.html`. Ambas con `addMetaTag('viewport', 'width=device-width, initial-scale=1')`.
 - `obtenerDisponibilidad()`: devuelve únicamente `acepta_pedidos`, `pasas_activas`, `stock_disponible`, `precio_cop`, `max_vasos_por_pedido`, `ttl_reserva_min`, `proxima_tanda_texto`, `whatsapp_contacto`, `llave_pago`, `titular_llave`, `msg_aviso_datos`, `nombre_venta`, `puntos_encuentro` (arreglo), `producto_nombre`, `capacidad_oz`.
 - El dominio expone `Dominio.disponibilidad(estado, ahoraMs)` devolviendo exactamente esos 15 campos. Textos ausentes o de solo espacios (`trim`): `''` (incluye `producto_nombre`).
   - Producto inexistente o inactivo: `producto_nombre` `''`, `capacidad_oz` `null`, `precio_cop` `0`, `acepta_pedidos` falso, `stock_disponible` `0`.
@@ -358,7 +359,7 @@ Nombre, teléfono y apartamento se borran el 15 de enero de 2027, también en la
 | R8 | R | `crearPedido` envía Telegram **fuera** del lock; alerta también al completar `WEB` incompleto con `alerta_enviada` vacía; usa fila saneada con `metodo_previsto` y `nota_cliente`; valida `JSON.parse(body).ok === true`; escribe `alerta_enviada` como `Date` verificando `pedido_id` sin pisar otras columnas; fallo de Telegram no cancela pedido |
 | R9 | R | `alEditar` con `e.range` sin `getSheet` sale antes del lock; rango multicelda desmarca solo `_check` y escribe `'Edita una casilla a la vez.'` sin llamar `Dominio`; `pedido_id` vacío en `Pedidos` desmarca y no lee las 7 pestañas |
 | R10 | R | `codeAlEditarVentaRapida_` revisa `procesado_en` antes que todo; si `hora` está vacía, persiste `hora` en segundos enteros + `flush()` antes de `Dominio.ventaRapida` sin pisar `hora` existente; `codeMermaLoteFechaDudosa_` corre tras `procesado_en` y clave existente |
-| R11 | R | `openById` se invoca una sola vez por ejecución en `crearPedido`; `src/Code.gs` expone exactamente 4 funciones sin `_` (`doGet`, `obtenerDisponibilidad`, `crearPedido`, `alEditar`) |
+| R11 | R | `openById` se invoca una sola vez por ejecución en `crearPedido`; `src/Code.gs` expone exactamente 5 funciones sin `_` (`doGet`, `obtenerDisponibilidad`, `crearPedido`, `alEditar`, `adminEjecutar`); `Admin.gs` no expone ninguna |
 | R12 | R | `VENTA` sobre presencial `CANCELADO` → desmarca, no sella `total_cop` ni `procesado_en`, mensaje con el motivo |
 
 **Regresiones de `RepoSheets.gs` (`tests/regresion_repo.test.js`):**
@@ -429,3 +430,32 @@ Además de `P3`, `P8`, `P14`, `P16`, `P18` y `P22` de §10.1:
 **Última corrida local verificada previa a v9:** `153/153` pruebas en verde (`0` fallos, `0` omitidas, `0` canceladas). Tras aplicar v9, volver a correr `node --test` completo y verificar `[H]` en celular real y hoja `PRUEBAS`.
 
 **Publicar** solo si todo pasa.
+
+## 11. Panel (`admin.html`)
+
+### 11.1 Principio y acceso
+- El panel no tiene reglas propias: escribe la fila y llama a los manejadores de `alEditar` sin modificarlos. `Admin.gs` no repite validaciones de `Dominio`.
+- `adminEjecutar(token, accion, datos)`: token → rol → acción (tabla cerrada, `Object.prototype.hasOwnProperty.call`) → `datos` objeto plano (`{}` si no hay) → `tryLock(10000)` si escribe → `openById` una vez → `flush` antes de liberar.
+- `ADMIN_TOKEN` y `VENDEDOR_TOKEN` en Propiedades del script, mínimo 32 caracteres. Sin `ADMIN_TOKEN` válido no entra nadie como dueño; un `VENDEDOR_TOKEN` vacío o corto se ignora. Comparación en tiempo constante. Fallo de acceso: sin candado ni `openById`.
+- Respuesta `{ ok, mensaje, datos }`, sin objetos `Date`. Fallo de infraestructura o candado ocupado: excepción saneada. No se registran tokens ni `datos`.
+- `req_id`: `/^[A-Za-z0-9][A-Za-z0-9-]{15,63}$/`, generado con `crypto.getRandomValues`. Se busca (recortado) antes de escribir. Sin la columna `req_id`: rechazo sin escribir.
+
+### 11.2 Etapa 1A: caja (`VENDEDOR` y dueño)
+- `estado` `{ atendido_por }`: `rol`, `stock_disponible`, `precio_cop`, `pasas_activas`, `llave_pago`, `titular_llave` (de `Dominio.disponibilidad`), `stock_inconsistente` y `mi_efectivo_hoy`: suma de `total_calculado_cop` de pedidos `PRESENCIAL`, `VERIFICADO`, `EFECTIVO`, `ENTREGADO`, con ese `atendido_por` (recortado, sin distinguir mayúsculas; vacío = 0) y `entregado_en` de hoy en Bogotá. El vendedor no recibe otros totales.
+- `anotar` `{ req_id, tipo, cantidad, cantidad_con_pasas, medio_pago, atendido_por, nota }`. Vendedor: `VENTA` y `SIN_STOCK`. `atendido_por` obligatorio, 2 a 20 letras y espacios (incluidas tildes, ü y ñ), empieza por letra. `nota` ≤ 200, blindada.
+- Si falta cualquier columna de `Venta_rapida`, se rechaza sin escribir.
+- Si hay fila con ese `req_id` se retoma; si no, se escribe en un solo `setValues` la primera fila sin datos fuera de las `_check`, con `listo_check = FALSE`. Luego `codeAlEditarVentaRapida_`; `listo_check = TRUE` solo si quedó `procesado_en`.
+- Devuelve `pedido_id`, `total_cop` y `stock_disponible`.
+
+### 11.3 Etapa 1B: gestión (solo dueño)
+- `anotar` admite además `MUESTRA` y `MERMA`.
+- `compra` `{ req_id, insumo_id, cantidad, costo_total_cop, nota }`: fila en `Movimientos` con `mov_id`, `negocio_id`, `creado_en`, `tipo = 'COMPRA'`, `referencia_id` = `insumo_id` existente y activo (nunca `MEDIANO`), `lote_id` y `pedido_id` vacíos, `cantidad` finita > 0 (admite decimales), `costo_cop` = total pagado, finito ≥ 0, `nota` blindada y `req_id`. Se inserta con `repoInsertarLote_`.
+- `estado` del dueño agrega `caja_hoy` (`VERIFICADO` − `DEVUELTO` por método; flujo de caja: devolver hoy un pago de ayer resta hoy) y ventas presenciales por `LLAVE` de hoy (cantidad y total). Un `monto_cop` o `registrado_en` inválido se excluye y se avisa; nunca `NaN`.
+- `insumos`: lista de insumos activos (`insumo_id`, `nombre`, `unidad`).
+
+### 11.4 `admin.html`
+- Un archivo; `<script id="logica">` pura y otro del DOM. `textContent` y `createElement`; prohibidos `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval`, `new Function`, `Math.random`, CDN y datos privados fijos.
+- **Caja:** vasos disponibles en grande y "Tu efectivo de hoy"; cantidad 1 a 4 y "+"; pasas en 0, oculto si `pasas_activas` es falso; `Efectivo` y `Llave`; total en vivo (solo informativo); nota oculta tras "+ nota"; botón "Sin stock". Antes de enviar, barra de confirmación; con `Llave` muestra llave y titular y el botón dice "Ya vi el comprobante". No deja vender más de lo disponible.
+- Aviso fijo: "¿Viene por un pedido? No lo vendas aquí; avisa a Andrés."
+- El dueño puede cambiar entre Caja y Gestión.
+- En `localStorage` (con `try/catch`): token, `atendido_por` y envío pendiente. Con un pendiente solo se puede reintentar (misma `req_id`); se borra al recibir respuesta. Botón "Salir" que borra la clave.
