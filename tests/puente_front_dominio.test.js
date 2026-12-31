@@ -18,6 +18,9 @@ const bloqueLogica = /<script id="logica">([\s\S]*?)<\/script>/.exec(HTML);
 if (!bloqueLogica) throw new Error('src/index.html no tiene <script id="logica">');
 const I = vm.runInNewContext(bloqueLogica[1] + '\n;Interfaz;', {});
 
+// Ramas dormidas encendidas para los casos con punto de encuentro u hora (§6.1 v9).
+const FLAGS_ON = Object.freeze({ puntoEncuentro: true, hora: true });
+
 const H = 3600000;
 const AHORA = Date.parse('2026-12-30T20:00:00Z');
 
@@ -146,6 +149,24 @@ const CASOS = [
   },
 ];
 
+// Casos con las banderas por defecto (producción: sin punto de encuentro ni hora). Lugar y
+// hora escritos se ignoran y la nota va tal cual (recortada).
+const CASOS_DEFECTO = [
+  {
+    nombre: 'RECOGER con banderas por defecto: ignora hora y lugar',
+    datos: { telefono: '3000000031', nota_cliente: '  sin canela  ' },
+    extras: { lugar_otro: 'Salón comunal', hora_opcion: TARDE },
+    esperada: 'sin canela',
+  },
+  {
+    nombre: 'APARTAMENTO con banderas por defecto y nota de 200',
+    datos: { telefono: '3000000032', entrega_tipo: 'APARTAMENTO', apto_torre: ' Torre 2, apto 405 ', nota_cliente: 'n'.repeat(200) },
+    extras: { hora_opcion: '__OTRA__', hora_otra: HORA_20 },
+    esperada: 'n'.repeat(200),
+    apto: 'Torre 2, apto 405',
+  },
+];
+
 function blindar(texto) {
   return /^[=+\-@\t\r]/.test(texto) ? "'" + texto : texto;
 }
@@ -157,6 +178,9 @@ test('puente: textos de prueba con el largo previsto', () => {
   const claves = CASOS.map((c, i) => 'puente-caso-' + String(i + 1).padStart(4, '0'));
   assert.equal(new Set(claves).size, CASOS.length, 'claves distintas');
   assert.equal(new Set(CASOS.map((c) => I.normalizarTelefono(c.datos.telefono))).size, CASOS.length, 'teléfonos distintos ya normalizados');
+  const todos = CASOS.concat(CASOS_DEFECTO).map((c) => I.normalizarTelefono(c.datos.telefono));
+  assert.equal(new Set(todos).size, CASOS.length + CASOS_DEFECTO.length, 'teléfonos distintos también con los casos por defecto');
+  assert.ok(CASOS_DEFECTO.length >= 2);
 });
 
 CASOS.forEach((caso, i) => {
@@ -168,9 +192,9 @@ CASOS.forEach((caso, i) => {
     const ex = extrasCaso(caso.extras);
     const clave = 'puente-caso-' + String(i + 1).padStart(4, '0');
 
-    const v = I.validarTodo(d, ex, disp);
+    const v = I.validarTodo(d, ex, disp, FLAGS_ON);
     assert.equal(v.ok, true, JSON.stringify(v.errores));
-    const payload = I.armarPayload(d, disp, clave, ex);
+    const payload = I.armarPayload(d, disp, clave, ex, FLAGS_ON);
     assert.equal(Object.keys(payload).length, 10);
 
     const r = Dominio.crearPedido(estado, payload, AHORA);
@@ -184,7 +208,7 @@ CASOS.forEach((caso, i) => {
     }
     if (caso.telefono) assert.equal(fila.telefono, caso.telefono);
 
-    const compuesta = I.componerNota(d, ex, disp);
+    const compuesta = I.componerNota(d, ex, disp, FLAGS_ON);
     assert.equal(payload.nota_cliente, compuesta);
     assert.equal(fila.nota_cliente, blindar(compuesta));
     assert.equal(fila.nota_cliente, caso.esperada);
@@ -192,15 +216,58 @@ CASOS.forEach((caso, i) => {
   });
 });
 
+CASOS_DEFECTO.forEach((caso, i) => {
+  test('puente por defecto ' + (i + 1) + ': ' + caso.nombre, () => {
+    const estado = estadoBase();
+    const disp = Dominio.disponibilidad(estado, AHORA);
+    const d = datosCaso(caso.datos);
+    const ex = extrasCaso(caso.extras);
+    const clave = 'puente-defecto-' + String(i + 1).padStart(4, '0');
+
+    // Sin pasar flags: FLAGS_DEFECTO (punto de encuentro y hora apagados).
+    assert.equal(I.horaVisible(d, disp), false);
+    assert.equal(I.lugarActivo(d, disp), false);
+    const v = I.validarTodo(d, ex, disp);
+    assert.equal(v.ok, true, JSON.stringify(v.errores));
+    const payload = I.armarPayload(d, disp, clave, ex);
+    assert.equal(Object.keys(payload).length, 10);
+    assert.equal(payload.nota_cliente, caso.esperada);
+    assert.ok(!/Hora de entrega|Otro lugar/.test(payload.nota_cliente), 'sin hora ni lugar');
+
+    const r = Dominio.crearPedido(estado, payload, AHORA);
+    assert.equal(r.ok, true, r.mensaje);
+    const fila = r.cambios.insertar.pedidos[0];
+    assert.equal(fila.idempotency_key, clave);
+    assert.equal(fila.entrega_tipo, d.entrega_tipo);
+    assert.equal(fila.apto_torre, caso.apto || '');
+    assert.equal(fila.nota_cliente, blindar(caso.esperada));
+  });
+});
+
+test('puente por defecto: PUNTO_ENCUENTRO apagado no se envía', () => {
+  const estado = estadoBase();
+  const disp = Dominio.disponibilidad(estado, AHORA);
+  const d = datosCaso({ telefono: '3000000033', entrega_tipo: 'PUNTO_ENCUENTRO', apto_torre: 'Parque' });
+  const v = I.validarTodo(d, extrasCaso(), disp);
+  assert.equal(v.ok, false);
+  assert.ok(v.errores.entrega_tipo, 'error en la entrega');
+  // El formulario lo pasa a RECOGER (con aviso) y entonces sí se puede enviar.
+  const ajuste = I.ajustarFormulario(d, disp);
+  assert.equal(ajuste.datos.entrega_tipo, 'RECOGER');
+  assert.equal(ajuste.datos.apto_torre, '');
+  assert.equal(ajuste.ajustes.length, 1);
+  assert.equal(I.validarTodo(ajuste.datos, extrasCaso(), disp).ok, true);
+});
+
 test('puente: "Otro lugar" fuera de puntos_encuentro lo rechazan el formulario y el servidor', () => {
   const estado = estadoBase('Parque | Portería');
   const disp = Dominio.disponibilidad(estado, AHORA);
   const d = datosCaso({ telefono: '3000000099', entrega_tipo: 'PUNTO_ENCUENTRO', apto_torre: 'Otro lugar' });
   const ex = extrasCaso({ lugar_otro: 'Salón comunal' });
-  const v = I.validarTodo(d, ex, disp);
+  const v = I.validarTodo(d, ex, disp, FLAGS_ON);
   assert.equal(v.ok, false);
   assert.ok(v.errores.apto_torre, 'error en el punto');
-  assert.equal(I.vistaExtras(d, ex, disp, {}).mostrarLugarOtro, false);
-  const r = Dominio.crearPedido(estado, I.armarPayload(d, disp, 'puente-caso-9999', ex), AHORA);
+  assert.equal(I.vistaExtras(d, ex, disp, {}, FLAGS_ON).mostrarLugarOtro, false);
+  const r = Dominio.crearPedido(estado, I.armarPayload(d, disp, 'puente-caso-9999', ex, FLAGS_ON), AHORA);
   assert.equal(r.ok, false);
 });
