@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Caja</title>
+<style>
+:root {
+  color-scheme: light;
+  --crema: #FBF6EE;
+  --blanco: #FFFFFF;
+  --texto: #2E1F17;
+  --texto-suave: #6B5548;
+  --terracota: #A4461F;
+  --terracota-oscuro: #83360F;
+  --borde: #D9C7B4;
+  --aviso-fondo: #FFF0CC;
+  --aviso-texto: #5C3D00;
+  --error-fondo: #FDECEC;
+  --error-texto: #9B1C1C;
+  --exito-fondo: #E8F1E9;
+  --exito-texto: #2F5D3A;
+  --fuente-titulo: Georgia, 'Palatino Linotype', Cambria, serif;
+  --fuente-cuerpo: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--crema);
+  color: var(--texto);
+  font-family: var(--fuente-cuerpo);
+  font-size: 17px;
+  line-height: 1.4;
+}
+body.con-barra .pagina { padding-bottom: 340px; }
+[hidden] { display: none !important; }
+.pagina { width: 100%; max-width: 480px; margin: 0 auto; padding: 10px 14px calc(32px + env(safe-area-inset-bottom, 0px)); }
+p { margin: 0 0 8px; overflow-wrap: anywhere; }
+h1, h2 { margin: 0; color: var(--texto); }
+h1 { font-family: var(--fuente-titulo); font-size: 1.375rem; }
+h2 { font-family: var(--fuente-cuerpo); font-size: 1.0625rem; font-weight: 700; margin: 0 0 10px; }
+.numero { font-variant-numeric: tabular-nums; }
+
+.cabecera { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; }
+.quien { margin: 0; color: var(--texto-suave); font-size: 16px; flex: 1 1 auto; min-width: 0; text-align: right; }
+
+.tarjeta {
+  background: var(--blanco);
+  border: 1px solid var(--borde);
+  border-radius: 16px;
+  padding: 16px;
+  margin: 12px 0;
+  box-shadow: 0 1px 2px var(--borde);
+}
+.caja { border-radius: 12px; padding: 12px 14px; margin: 10px 0; font-size: 16px; }
+.caja-aviso { background: var(--aviso-fondo); color: var(--aviso-texto); }
+.caja-error { background: var(--error-fondo); color: var(--error-texto); font-weight: 600; }
+.secundario { color: var(--texto-suave); font-size: 16px; }
+.fuerte { font-weight: 700; }
+
+.tablero { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0; }
+.dato { background: var(--blanco); border: 1px solid var(--borde); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dato-etiqueta { color: var(--texto-suave); font-size: 15px; }
+.dato-grande { font-size: 44px; font-weight: 800; line-height: 1.05; color: var(--terracota); font-variant-numeric: tabular-nums; }
+.dato-medio { font-size: 28px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+label { display: block; font-weight: 600; margin: 12px 0 6px; }
+input[type="text"], input[type="password"], textarea {
+  display: block; width: 100%; min-height: 52px; padding: 12px;
+  font: inherit; font-size: 18px; color: var(--texto);
+  background: var(--blanco); border: 1px solid var(--borde); border-radius: 12px;
+}
+textarea { min-height: 72px; resize: vertical; }
+input:focus, textarea:focus, button:focus-visible { outline: 3px solid var(--terracota); outline-offset: 2px; }
+.error-campo { margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--error-fondo); color: var(--error-texto); font-size: 15px; }
+
+.fila-cantidades { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.cantidad {
+  min-height: 64px; padding: 0;
+  font: inherit; font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums;
+  color: var(--terracota); background: var(--blanco);
+  border: 2px solid var(--terracota); border-radius: 14px; cursor: pointer;
+}
+.cantidad[aria-pressed="true"] { color: var(--blanco); background: var(--terracota); }
+.cantidad:disabled { color: var(--texto-suave); background: var(--crema); border-color: var(--borde); cursor: not-allowed; }
+
+.fila-pasas { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 14px 0 0; min-height: 56px; }
+.fila-pasas .contador { display: flex; align-items: center; gap: 14px; }
+.fila-pasas output { min-width: 32px; text-align: center; font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.boton-contador {
+  width: 52px; height: 52px; padding: 0;
+  font: inherit; font-size: 26px; font-weight: 800; line-height: 1;
+  color: var(--terracota); background: var(--blanco);
+  border: 2px solid var(--terracota); border-radius: 50%; cursor: pointer;
+}
+.boton-contador:disabled { color: var(--texto-suave); background: var(--crema); border-color: var(--borde); cursor: not-allowed; }
+
+.fila-total { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 14px 0 0; padding: 12px 0 0; border-top: 2px solid var(--borde); }
+.fila-total-valor { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+.fila-metodos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.boton {
+  display: flex; align-items: center; justify-content: center;
+  width: 100%; min-height: 56px; margin: 10px 0 0; padding: 12px 16px;
+  font: inherit; font-size: 19px; font-weight: 800; text-align: center;
+  color: var(--blanco); background: var(--terracota);
+  border: 2px solid var(--terracota); border-radius: 14px; cursor: pointer;
+}
+.boton:active { background: var(--terracota-oscuro); border-color: var(--terracota-oscuro); }
+.boton-grande { min-height: 72px; font-size: 23px; }
+.boton-secundario { color: var(--terracota); background: var(--blanco); }
+.boton-secundario:active { color: var(--terracota-oscuro); background: var(--crema); }
+.boton:disabled { opacity: 0.5; cursor: not-allowed; }
+.boton-enlace {
+  min-height: 48px; padding: 8px 4px;
+  font: inherit; font-size: 17px; font-weight: 600;
+  color: var(--terracota-oscuro); background: transparent; border: 0;
+  text-decoration: underline; cursor: pointer;
+}
+
+.resultado { text-align: center; border: 2px solid var(--exito-texto); background: var(--exito-fondo); color: var(--exito-texto); }
+.resultado-titulo { font-size: 34px; font-weight: 800; line-height: 1.15; margin: 4px 0 10px; font-variant-numeric: tabular-nums; }
+.resultado-linea { font-size: 26px; font-weight: 700; margin: 0 0 8px; font-variant-numeric: tabular-nums; }
+.pendiente { border: 2px solid var(--aviso-texto); background: var(--aviso-fondo); color: var(--aviso-texto); }
+.pendiente-texto { font-size: 24px; font-weight: 800; line-height: 1.25; }
+
+.barra {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+  max-width: 480px; margin: 0 auto;
+  padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  background: var(--blanco); border-top: 3px solid var(--terracota); border-radius: 18px 18px 0 0;
+  box-shadow: 0 -8px 24px var(--borde);
+}
+.barra-titulo { font-size: 18px; font-weight: 700; margin: 0 0 4px; }
+.barra-linea { font-size: 26px; font-weight: 800; margin: 0 0 4px; font-variant-numeric: tabular-nums; }
+.llave-bloque { margin: 8px 0 0; padding: 10px 12px; background: var(--crema); border: 1px dashed var(--terracota); border-radius: 12px; }
+.llave { margin: 2px 0; font-size: 22px; font-weight: 800; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
+</style>
+</head>
+<body>
+<main class="pagina">
+  <header class="cabecera">
+    <h1>Caja</h1>
+    <p id="quien" class="quien" hidden></p>
+    <button type="button" id="salir" class="boton-enlace" hidden>Salir</button>
+  </header>
+
+  <section id="entrar" class="tarjeta" hidden>
+    <h2>Entrar a la caja</h2>
+    <label for="clave">Clave de acceso</label>
+    <input type="password" id="clave" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <p id="error-clave" class="error-campo" aria-live="polite" hidden></p>
+    <label for="nombre">Tu nombre</label>
+    <input type="text" id="nombre" autocomplete="given-name" maxlength="20" placeholder="Ej.: Ana">
+    <p id="error-nombre" class="error-campo" aria-live="polite" hidden></p>
+    <p id="entrar-mensaje" class="caja caja-error" role="alert" hidden></p>
+    <button type="button" id="entrar-boton" class="boton boton-grande">Entrar</button>
+  </section>
+
+  <section id="cargando" class="tarjeta" hidden>
+    <p id="cargando-texto" class="secundario" aria-live="polite">Cargando…</p>
+    <button type="button" id="cargando-reintentar" class="boton boton-secundario" hidden>Actualizar</button>
+  </section>
+
+  <section id="caja" hidden>
+    <p class="caja caja-aviso">¿Viene por un pedido? No lo vendas aquí; avisa a Andrés.</p>
+    <div class="tablero">
+      <div class="dato">
+        <span id="stock" class="dato-grande">0</span>
+        <span id="stock-etiqueta" class="dato-etiqueta">vasos disponibles</span>
+      </div>
+      <div class="dato">
+        <span class="dato-etiqueta">Tu efectivo de hoy</span>
+        <span id="efectivo" class="dato-medio">$0</span>
+      </div>
+    </div>
+    <p id="rechazo" class="caja caja-error" role="alert" hidden></p>
+    <p id="falla-estado" class="caja caja-aviso" aria-live="polite" hidden></p>
+    <button type="button" id="actualizar" class="boton-enlace">Actualizar</button>
+
+    <div class="tarjeta">
+      <h2 id="titulo-cantidad">¿Cuántos vasos?</h2>
+      <div class="fila-cantidades" role="group" aria-labelledby="titulo-cantidad">
+        <button type="button" class="cantidad" data-cantidad="1" aria-pressed="true">1</button>
+        <button type="button" class="cantidad" data-cantidad="2" aria-pressed="false">2</button>
+        <button type="button" class="cantidad" data-cantidad="3" aria-pressed="false">3</button>
+        <button type="button" class="cantidad" data-cantidad="4" aria-pressed="false">4</button>
+        <button type="button" id="mas" class="cantidad" aria-label="Un vaso más" aria-pressed="false">+</button>
+      </div>
+      <div id="bloque-pasas" class="fila-pasas" hidden>
+        <span class="fuerte">Con pasas</span>
+        <span class="contador">
+          <button type="button" id="pasas-menos" class="boton-contador" aria-label="Uno menos con pasas">−</button>
+          <output id="pasas" aria-live="polite">0</output>
+          <button type="button" id="pasas-mas" class="boton-contador" aria-label="Uno más con pasas">+</button>
+        </span>
+      </div>
+      <p class="fila-total" aria-live="polite">
+        <span id="cantidad-texto">1 vaso</span>
+        <span id="total" class="fila-total-valor"></span>
+      </p>
+      <button type="button" id="abrir-nota" class="boton-enlace">+ nota</button>
+      <div id="bloque-nota" hidden>
+        <label for="nota">Nota</label>
+        <textarea id="nota" maxlength="200" rows="2"></textarea>
+      </div>
+    </div>
+
+    <div class="tarjeta">
+      <h2>¿Cómo paga?</h2>
+      <p id="motivo" class="caja caja-aviso" aria-live="polite" hidden></p>
+      <div class="fila-metodos">
+        <button type="button" id="boton-efectivo" class="boton boton-grande">Efectivo</button>
+        <button type="button" id="boton-llave" class="boton boton-grande">Llave</button>
+      </div>
+      <button type="button" id="sin-stock" class="boton boton-secundario">Sin stock</button>
+    </div>
+  </section>
+
+  <section id="resultado" class="tarjeta resultado" role="status" aria-live="polite" hidden>
+    <p id="resultado-titulo" class="resultado-titulo"></p>
+    <p id="resultado-cobrado" class="resultado-linea"></p>
+    <p id="resultado-quedan" class="resultado-linea"></p>
+    <button type="button" id="nueva" class="boton boton-grande">Nueva venta</button>
+  </section>
+
+  <section id="pendiente" class="tarjeta pendiente" role="alert" hidden>
+    <p id="pendiente-texto" class="pendiente-texto"></p>
+    <p id="pendiente-resumen"></p>
+    <button type="button" id="reintentar" class="boton boton-grande">Reintentar</button>
+  </section>
+</main>
+
+<div id="barra" class="barra" role="dialog" aria-labelledby="barra-titulo" hidden>
+  <p id="barra-titulo" class="barra-titulo"></p>
+  <p id="barra-linea" class="barra-linea"></p>
+  <p id="barra-detalle" class="secundario" hidden></p>
+  <div id="barra-llave" class="llave-bloque" hidden>
+    <p class="secundario">Llave</p>
+    <p id="barra-llave-texto" class="llave"></p>
+    <p id="barra-titular" class="secundario" hidden></p>
+  </div>
+  <p id="barra-ayuda" class="secundario" hidden></p>
+  <button type="button" id="barra-boton" class="boton boton-grande"></button>
+  <button type="button" id="barra-volver" class="boton boton-secundario">Volver</button>
+</div>
+
+<script id="logica">
+'use strict';
+const Caja = (function () {
+  var TOKEN_MIN = 32;
+  var MAX_RAPIDA = 4;
+  var NOTA_MAX = 200;
+  var LIMITE_ESPERA_MS = 25000;
+  var PREFIJO_REQ = 'caja-';
+  var RE_REQ_ID = /^[A-Za-z0-9][A-Za-z0-9-]{15,63}$/;
+  var RE_NOMBRE = /^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ][A-Za-zÁÉÍÓÚÜÑáéíóúüñ ]{1,19}$/;
+  var TIPOS = ['VENTA', 'SIN_STOCK'];
+  var METODOS = ['EFECTIVO', 'LLAVE'];
+
+  var TEXTOS = {
+    errorRed: 'No sé si se guardó. Toca Reintentar; no se duplica.',
+    enviando: 'Anotando… no cierres esta página.',
+    botonEfectivo: 'Confirmar venta',
+    botonLlave: 'Ya vi el comprobante',
+    botonSinStock: 'Anotar sin stock',
+    confirmarVenta: '¿Confirmas la venta?',
+    confirmarSinStock: '¿Anotar que no había vasos?',
+    ayudaLlave: 'Revisa que el comprobante sea a esta llave y por este total.',
+    ayudaSinStock: 'Solo se anota lo que te pidieron; no se cobra nada.',
+    inconsistente: 'El inventario tiene un error. No vendas y avisa a Andrés.',
+    sinPrecio: 'Falta el precio. No vendas y avisa a Andrés.',
+    agotado: 'No hay vasos disponibles. Si alguien quería, toca Sin stock.',
+    cargando: 'Cargando…',
+    falloEstado: 'No pudimos actualizar. Toca Actualizar.',
+    accesoNegado: 'Clave no válida. Pídele la clave a Andrés.',
+    errorClave: 'La clave tiene al menos 32 caracteres. Pídela a Andrés.',
+    errorNombre: 'Escribe tu nombre: de 2 a 20 letras.',
+    errorNavegador: 'Este navegador no puede anotar. Usa otro.',
+    rechazoGenerico: 'No se pudo anotar.',
+    ventaAnotada: 'Venta anotada',
+    sinStockAnotado: 'Sin stock anotado'
+  };
+
+  // ---------------------------------------------------------------
+  // Utilidades privadas
+  // ---------------------------------------------------------------
+
+  function esObjeto(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
+  function esNumero(v) { return typeof v === 'number' && isFinite(v); }
+  function esEntero(v) { return esNumero(v) && Math.floor(v) === v; }
+  function recortar(v) { return typeof v === 'string' ? v.trim() : ''; }
+  function nfc(t) { return typeof t.normalize === 'function' ? t.normalize('NFC') : t; }
+
+  function stockDe(estado) {
+    return esObjeto(estado) && esEntero(estado.stock_disponible) && estado.stock_disponible > 0 ? estado.stock_disponible : 0;
+  }
+  function maxCantidad(estado) { return Math.max(MAX_RAPIDA, stockDe(estado)); }
+  function pasasActivas(estado) { return esObjeto(estado) && estado.pasas_activas === true; }
+  function notaValida(nota) { return typeof nota === 'string' && nota.trim().length <= NOTA_MAX; }
+  function nombreMetodo(m) { return m === 'LLAVE' ? 'Llave' : 'Efectivo'; }
+
+  // ---------------------------------------------------------------
+  // Funciones públicas (puras: no mutan sus argumentos)
+  // ---------------------------------------------------------------
+
+  function limpiarNombre(v) { return typeof v === 'string' ? nfc(v.trim()) : ''; }
+  function nombreValido(v) { return RE_NOMBRE.test(limpiarNombre(v)); }
+  function tokenValido(v) { return recortar(v).length >= TOKEN_MIN; }
+
+  function validarEntrada(token, nombre) {
+    var errores = {};
+    if (!tokenValido(token)) errores.token = TEXTOS.errorClave;
+    if (!nombreValido(nombre)) errores.nombre = TEXTOS.errorNombre;
+    return { ok: Object.keys(errores).length === 0, errores: errores };
+  }
+
+  // 'caja-' + 32 hexadecimales: nunca parece número ni fecha en la hoja.
+  function generarReqId(cripto) {
+    if (!cripto || typeof cripto.getRandomValues !== 'function') return null;
+    var bytes = new Uint8Array(16);
+    try {
+      cripto.getRandomValues(bytes);
+    } catch (e) {
+      return null;
+    }
+    var hex = '';
+    for (var i = 0; i < bytes.length; i++) hex += (bytes[i] < 16 ? '0' : '') + bytes[i].toString(16);
+    var id = PREFIJO_REQ + hex;
+    return RE_REQ_ID.test(id) ? id : null;
+  }
+
+  function formatearCOP(n) {
+    if (!esNumero(n)) return '';
+    var v = Math.round(n);
+    var signo = v < 0 ? '-' : '';
+    var cifras = String(v < 0 ? -v : v);
+    var grupos = '';
+    while (cifras.length > 3) {
+      grupos = '.' + cifras.slice(cifras.length - 3) + grupos;
+      cifras = cifras.slice(0, cifras.length - 3);
+    }
+    return signo + '$' + cifras + grupos;
+  }
+
+  function textoVasos(n) { return n === 1 ? '1 vaso' : n + ' vasos'; }
+
+  function textoQuedan(n) {
+    if (!esEntero(n) || n <= 0) return 'No quedan vasos';
+    return n === 1 ? 'Queda 1 vaso' : 'Quedan ' + n + ' vasos';
+  }
+
+  // Datos de "estado" del servidor, o null si no tienen la forma esperada.
+  function normalizarEstado(d) {
+    if (!esObjeto(d)) return null;
+    if (!esEntero(d.stock_disponible) || d.stock_disponible < 0) return null;
+    if (!esNumero(d.precio_cop) || !esNumero(d.mi_efectivo_hoy)) return null;
+    if (typeof d.pasas_activas !== 'boolean' || typeof d.stock_inconsistente !== 'boolean') return null;
+    return {
+      rol: d.rol === 'DUENO' ? 'DUENO' : 'VENDEDOR',
+      stock_disponible: d.stock_disponible,
+      precio_cop: d.precio_cop,
+      pasas_activas: d.pasas_activas,
+      llave_pago: recortar(d.llave_pago),
+      titular_llave: recortar(d.titular_llave),
+      stock_inconsistente: d.stock_inconsistente,
+      mi_efectivo_hoy: d.mi_efectivo_hoy
+    };
+  }
+
+  // OK (con estado), DENEGADO (ok:false: volver a pedir la clave) o FALLO (red).
+  function clasificarEstado(r) {
+    if (!esObjeto(r) || typeof r.ok !== 'boolean') return { tipo: 'FALLO' };
+    if (r.ok !== true) return { tipo: 'DENEGADO', mensaje: recortar(r.mensaje) || TEXTOS.accesoNegado };
+    var e = normalizarEstado(r.datos);
+    return e === null ? { tipo: 'FALLO' } : { tipo: 'OK', estado: e };
+  }
+
+  function uiInicial() {
+    return { cantidad: 1, pasas: 0, metodo: '', confirmando: '', notaAbierta: false, nota: '' };
+  }
+
+  function normalizarUi(ui) {
+    var u = uiInicial();
+    if (!esObjeto(ui)) return u;
+    if (esEntero(ui.cantidad) && ui.cantidad >= 1) u.cantidad = ui.cantidad;
+    if (esEntero(ui.pasas) && ui.pasas >= 0) u.pasas = ui.pasas;
+    if (METODOS.indexOf(ui.metodo) !== -1) u.metodo = ui.metodo;
+    if (ui.confirmando === 'VENTA' || ui.confirmando === 'SIN_STOCK') u.confirmando = ui.confirmando;
+    u.notaAbierta = ui.notaAbierta === true;
+    if (typeof ui.nota === 'string') u.nota = ui.nota;
+    return u;
+  }
+
+  // Por qué no se puede vender esa cantidad ('' si se puede).
+  function motivoNoVenta(estado, cantidad) {
+    if (!esObjeto(estado)) return TEXTOS.cargando;
+    if (estado.stock_inconsistente === true) return TEXTOS.inconsistente;
+    if (!(esNumero(estado.precio_cop) && estado.precio_cop > 0)) return TEXTOS.sinPrecio;
+    var stock = stockDe(estado);
+    if (stock === 0) return TEXTOS.agotado;
+    if (cantidad > stock) return stock === 1 ? 'Solo queda 1 vaso.' : 'Solo quedan ' + stock + ' vasos.';
+    return '';
+  }
+
+  // Ajusta la selección al estado nuevo (stock, pasas) sin pedir nada al usuario.
+  function ajustarUi(ui, estado) {
+    var u = normalizarUi(ui);
+    var max = maxCantidad(estado);
+    if (u.cantidad > max) u.cantidad = max;
+    if (!pasasActivas(estado)) u.pasas = 0;
+    if (u.pasas > u.cantidad) u.pasas = u.cantidad;
+    if (u.confirmando === 'VENTA' && motivoNoVenta(estado, u.cantidad) !== '') { u.confirmando = ''; u.metodo = ''; }
+    if (u.confirmando === 'SIN_STOCK' && !esObjeto(estado)) u.confirmando = '';
+    return u;
+  }
+
+  // Un toque del usuario. Tocar Efectivo o Llave abre la barra de confirmación.
+  function pulsar(ui, accion, estado) {
+    var u = ajustarUi(ui, estado);
+    var tipo = esObjeto(accion) ? accion.tipo : '';
+    if (u.confirmando !== '') {
+      if (tipo === 'VOLVER') { u.confirmando = ''; u.metodo = ''; }
+      return u;
+    }
+    if (tipo === 'CANTIDAD' && esEntero(accion.valor) && accion.valor >= 1 && accion.valor <= MAX_RAPIDA) u.cantidad = accion.valor;
+    else if (tipo === 'MAS' && u.cantidad < maxCantidad(estado)) u.cantidad += 1;
+    else if (tipo === 'PASAS_MAS' && pasasActivas(estado) && u.pasas < u.cantidad) u.pasas += 1;
+    else if (tipo === 'PASAS_MENOS' && u.pasas > 0) u.pasas -= 1;
+    else if (tipo === 'METODO' && METODOS.indexOf(accion.valor) !== -1 && motivoNoVenta(estado, u.cantidad) === '' && notaValida(u.nota)) {
+      u.metodo = accion.valor;
+      u.confirmando = 'VENTA';
+    } else if (tipo === 'SIN_STOCK' && esObjeto(estado) && notaValida(u.nota)) {
+      u.metodo = '';
+      u.confirmando = 'SIN_STOCK';
+    } else if (tipo === 'ABRIR_NOTA') u.notaAbierta = true;
+    else if (tipo === 'NOTA' && typeof accion.valor === 'string') u.nota = accion.valor;
+    return ajustarUi(u, estado);
+  }
+
+  function vistaCaja(estado, ui) {
+    var u = ajustarUi(ui, estado);
+    var e = esObjeto(estado) ? estado : null;
+    var stock = stockDe(e);
+    var motivo = motivoNoVenta(e, u.cantidad);
+    var precio = e && esNumero(e.precio_cop) && e.precio_cop > 0 ? e.precio_cop : 0;
+    var cantidades = [];
+    for (var n = 1; n <= MAX_RAPIDA; n++) cantidades.push({ valor: n, seleccionado: u.cantidad === n });
+    return {
+      stock: String(stock),
+      stockEtiqueta: stock === 1 ? 'vaso disponible' : 'vasos disponibles',
+      efectivo: formatearCOP(e && esNumero(e.mi_efectivo_hoy) ? e.mi_efectivo_hoy : 0),
+      cantidades: cantidades,
+      cantidad: u.cantidad,
+      masActivo: u.cantidad < maxCantidad(e),
+      masSeleccionado: u.cantidad > MAX_RAPIDA,
+      cantidadTexto: textoVasos(u.cantidad),
+      pasasVisible: pasasActivas(e),
+      pasas: u.pasas,
+      pasasMenos: u.pasas > 0,
+      pasasMas: pasasActivas(e) && u.pasas < u.cantidad,
+      total: precio > 0 ? formatearCOP(u.cantidad * precio) : '',
+      notaAbierta: u.notaAbierta,
+      nota: u.nota,
+      puedeVender: motivo === '',
+      motivo: motivo,
+      confirmando: u.confirmando !== ''
+    };
+  }
+
+  function vistaConfirmacion(ui, estado) {
+    var u = ajustarUi(ui, estado);
+    var v = { visible: false, titulo: '', linea: '', detalle: '', llave: '', titular: '', ayuda: '', boton: '' };
+    if (u.confirmando === '' || !esObjeto(estado)) return v;
+    v.visible = true;
+    if (u.confirmando === 'SIN_STOCK') {
+      v.titulo = TEXTOS.confirmarSinStock;
+      v.linea = 'Sin stock · ' + textoVasos(u.cantidad);
+      v.ayuda = TEXTOS.ayudaSinStock;
+      v.boton = TEXTOS.botonSinStock;
+      return v;
+    }
+    v.titulo = TEXTOS.confirmarVenta;
+    v.linea = textoVasos(u.cantidad) + ' · ' + formatearCOP(u.cantidad * estado.precio_cop) + ' · ' + nombreMetodo(u.metodo);
+    if (pasasActivas(estado)) v.detalle = u.pasas > 0 ? u.pasas + ' con pasas' : 'Sin pasas';
+    if (u.metodo === 'LLAVE') {
+      v.llave = recortar(estado.llave_pago);
+      v.titular = v.llave === '' ? '' : recortar(estado.titular_llave);
+      v.ayuda = TEXTOS.ayudaLlave;
+      v.boton = TEXTOS.botonLlave;
+    } else {
+      v.boton = TEXTOS.botonEfectivo;
+    }
+    return v;
+  }
+
+  // Datos de "anotar" para la selección confirmada, o null.
+  function armarAnotar(ui, atendidoPor, reqId) {
+    var u = normalizarUi(ui);
+    if (u.confirmando === '' || typeof reqId !== 'string' || !RE_REQ_ID.test(reqId)) return null;
+    if (!nombreValido(atendidoPor) || !notaValida(u.nota)) return null;
+    var venta = u.confirmando === 'VENTA';
+    if (venta && METODOS.indexOf(u.metodo) === -1) return null;
+    return {
+      req_id: reqId,
+      tipo: venta ? 'VENTA' : 'SIN_STOCK',
+      cantidad: u.cantidad,
+      cantidad_con_pasas: venta ? u.pasas : 0,
+      medio_pago: venta ? u.metodo : '',
+      atendido_por: limpiarNombre(atendidoPor),
+      nota: u.nota.trim()
+    };
+  }
+
+  function respuestaValida(r) {
+    if (!esObjeto(r) || typeof r.ok !== 'boolean') return null;
+    return { ok: r.ok, mensaje: recortar(r.mensaje), datos: esObjeto(r.datos) ? r.datos : null };
+  }
+
+  // Lo que se muestra en grande al terminar (o el motivo si no se anotó).
+  function vistaResultado(respuesta, enviado) {
+    var r = respuestaValida(respuesta);
+    if (r === null) return null;
+    if (!r.ok) return { tono: 'error', titulo: r.mensaje || TEXTOS.rechazoGenerico, cobrado: '', quedan: '' };
+    var d = r.datos || {};
+    var quedan = esEntero(d.stock_disponible) ? textoQuedan(d.stock_disponible) : '';
+    var env = esObjeto(enviado) ? enviado : {};
+    if (env.tipo === 'SIN_STOCK') {
+      return { tono: 'exito', titulo: TEXTOS.sinStockAnotado, cobrado: esEntero(env.cantidad) ? textoVasos(env.cantidad) + ' sin vender' : '', quedan: quedan };
+    }
+    return {
+      tono: 'exito',
+      titulo: typeof d.pedido_id === 'string' && d.pedido_id !== '' ? 'Venta ' + d.pedido_id : TEXTOS.ventaAnotada,
+      cobrado: esNumero(d.total_cop) ? 'Cobrado ' + formatearCOP(d.total_cop) + ' · ' + nombreMetodo(env.medio_pago) : '',
+      quedan: quedan
+    };
+  }
+
+  function pendienteValido(p) {
+    if (!esObjeto(p)) return null;
+    if (typeof p.req_id !== 'string' || !RE_REQ_ID.test(p.req_id)) return null;
+    if (TIPOS.indexOf(p.tipo) === -1 || !esEntero(p.cantidad) || p.cantidad < 1) return null;
+    if (!esEntero(p.cantidad_con_pasas) || p.cantidad_con_pasas < 0) return null;
+    if (p.tipo === 'VENTA' ? METODOS.indexOf(p.medio_pago) === -1 : p.medio_pago !== '') return null;
+    if (!nombreValido(p.atendido_por) || !notaValida(p.nota)) return null;
+    return {
+      req_id: p.req_id, tipo: p.tipo, cantidad: p.cantidad, cantidad_con_pasas: p.cantidad_con_pasas,
+      medio_pago: p.medio_pago, atendido_por: limpiarNombre(p.atendido_por), nota: p.nota
+    };
+  }
+
+  // Lo único que se guarda en el navegador: token, atendido_por y envío pendiente.
+  function depurar(g) {
+    var out = {};
+    if (!esObjeto(g)) return out;
+    if (tokenValido(g.token)) out.token = g.token.trim();
+    if (nombreValido(g.atendido_por)) out.atendido_por = limpiarNombre(g.atendido_por);
+    var p = pendienteValido(g.pendiente);
+    if (p !== null) out.pendiente = p;
+    return out;
+  }
+
+  function leerGuardado(texto) {
+    if (typeof texto !== 'string' || texto === '') return {};
+    try {
+      return depurar(JSON.parse(texto));
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function serializarGuardado(g) {
+    var d = depurar(g);
+    return Object.keys(d).length === 0 ? null : JSON.stringify(d);
+  }
+
+  function conAcceso(g, token, nombre) {
+    var d = depurar(g);
+    if (tokenValido(token)) d.token = token.trim();
+    if (nombreValido(nombre)) d.atendido_por = limpiarNombre(nombre);
+    return d;
+  }
+
+  // "Salir": borra la clave; el nombre y un envío pendiente se conservan.
+  function sinToken(g) {
+    var d = depurar(g);
+    delete d.token;
+    return d;
+  }
+
+  function conPendiente(g, datos) {
+    var d = depurar(g);
+    var p = pendienteValido(datos);
+    if (p !== null) d.pendiente = p;
+    return d;
+  }
+
+  // Respuesta de "anotar": solo cuenta la del intento vigente para el envío pendiente.
+  // Cualquier respuesta (ok o no) borra el pendiente; un fallo de red lo conserva.
+  function aplicarRespuesta(guardado, ev) {
+    var g = depurar(guardado);
+    if (!esObjeto(ev) || !g.pendiente || g.pendiente.req_id !== ev.reqId) return { guardado: g, efecto: 'IGNORAR' };
+    if (!esEntero(ev.intento) || ev.intento !== ev.intentoVigente) return { guardado: g, efecto: 'IGNORAR' };
+    var r = respuestaValida(ev.respuesta);
+    if (r === null) return { guardado: g, efecto: 'REINTENTAR' };
+    var enviado = g.pendiente;
+    delete g.pendiente;
+    return { guardado: g, efecto: r.ok ? 'RESULTADO' : 'RECHAZO', respuesta: r, enviado: enviado };
+  }
+
+  // Con un envío pendiente solo se puede reintentar.
+  function pantalla(g, opciones) {
+    var d = depurar(g);
+    var o = esObjeto(opciones) ? opciones : {};
+    if (!d.token) return 'ENTRAR';
+    if (o.verificando === true) return 'CARGANDO';
+    if (d.pendiente) return o.enviando === true ? 'ENVIANDO' : 'REINTENTAR';
+    if (o.hayResultado === true) return 'RESULTADO';
+    if (o.hayEstado !== true) return 'CARGANDO';
+    return 'CAJA';
+  }
+
+  function vistaPendiente(g, enviando) {
+    var d = depurar(g);
+    if (!d.pendiente) return null;
+    var p = d.pendiente;
+    var resumen = p.tipo === 'SIN_STOCK'
+      ? 'Sin stock · ' + textoVasos(p.cantidad)
+      : 'Venta · ' + textoVasos(p.cantidad) + ' · ' + nombreMetodo(p.medio_pago);
+    return { texto: enviando === true ? TEXTOS.enviando : TEXTOS.errorRed, resumen: resumen, reintentar: enviando !== true };
+  }
+
+  return {
+    TEXTOS: TEXTOS,
+    TOKEN_MIN: TOKEN_MIN,
+    MAX_RAPIDA: MAX_RAPIDA,
+    NOTA_MAX: NOTA_MAX,
+    LIMITE_ESPERA_MS: LIMITE_ESPERA_MS,
+    limpiarNombre: limpiarNombre,
+    nombreValido: nombreValido,
+    tokenValido: tokenValido,
+    validarEntrada: validarEntrada,
+    generarReqId: generarReqId,
+    formatearCOP: formatearCOP,
+    textoVasos: textoVasos,
+    textoQuedan: textoQuedan,
+    normalizarEstado: normalizarEstado,
+    clasificarEstado: clasificarEstado,
+    uiInicial: uiInicial,
+    motivoNoVenta: motivoNoVenta,
+    ajustarUi: ajustarUi,
+    pulsar: pulsar,
+    vistaCaja: vistaCaja,
+    vistaConfirmacion: vistaConfirmacion,
+    armarAnotar: armarAnotar,
+    vistaResultado: vistaResultado,
+    leerGuardado: leerGuardado,
+    serializarGuardado: serializarGuardado,
+    conAcceso: conAcceso,
+    sinToken: sinToken,
+    conPendiente: conPendiente,
+    aplicarRespuesta: aplicarRespuesta,
+    pantalla: pantalla,
+    vistaPendiente: vistaPendiente
+  };
+})();
+</script>
+
+<script>
+(function () {
+  'use strict';
+  var C = Caja;
+  var CLAVE_ALMACEN = 'arroz_caja_v1';
+
+  var guardado = {};
+  var estado = null;
+  var ui = C.uiInicial();
+  var resultado = null;
+  var rechazo = '';
+  var enviando = false;
+  var verificando = false;
+  var falloEstado = false;
+  var mensajeEntrada = '';
+  var intentoVigente = 0;
+  var pedidoEstado = 0;
+
+  function $(id) { return document.getElementById(id); }
+
+  var el = {
+    quien: $('quien'), salir: $('salir'),
+    entrar: $('entrar'), clave: $('clave'), nombre: $('nombre'), errorClave: $('error-clave'),
+    errorNombre: $('error-nombre'), entrarMensaje: $('entrar-mensaje'), entrarBoton: $('entrar-boton'),
+    cargando: $('cargando'), cargandoTexto: $('cargando-texto'), cargandoReintentar: $('cargando-reintentar'),
+    caja: $('caja'), stock: $('stock'), stockEtiqueta: $('stock-etiqueta'), efectivo: $('efectivo'),
+    rechazo: $('rechazo'), fallaEstado: $('falla-estado'), actualizar: $('actualizar'),
+    mas: $('mas'), bloquePasas: $('bloque-pasas'), pasas: $('pasas'), pasasMenos: $('pasas-menos'), pasasMas: $('pasas-mas'),
+    cantidadTexto: $('cantidad-texto'), total: $('total'), abrirNota: $('abrir-nota'), bloqueNota: $('bloque-nota'), nota: $('nota'),
+    motivo: $('motivo'), botonEfectivo: $('boton-efectivo'), botonLlave: $('boton-llave'), sinStock: $('sin-stock'),
+    resultado: $('resultado'), resultadoTitulo: $('resultado-titulo'), resultadoCobrado: $('resultado-cobrado'),
+    resultadoQuedan: $('resultado-quedan'), nueva: $('nueva'),
+    pendiente: $('pendiente'), pendienteTexto: $('pendiente-texto'), pendienteResumen: $('pendiente-resumen'), reintentar: $('reintentar'),
+    barra: $('barra'), barraTitulo: $('barra-titulo'), barraLinea: $('barra-linea'), barraDetalle: $('barra-detalle'),
+    barraLlave: $('barra-llave'), barraLlaveTexto: $('barra-llave-texto'), barraTitular: $('barra-titular'),
+    barraAyuda: $('barra-ayuda'), barraBoton: $('barra-boton'), barraVolver: $('barra-volver')
+  };
+  var botonesCantidad = document.querySelectorAll('[data-cantidad]');
+
+  // ---------------- Persistencia: siempre con copia en memoria ----------------
+
+  function leerAlmacen() {
+    var texto = null;
+    try { texto = window.localStorage.getItem(CLAVE_ALMACEN); } catch (e) { texto = null; }
+    return texto;
+  }
+
+  function persistir() {
+    var texto = C.serializarGuardado(guardado);
+    try { if (texto === null) { window.localStorage.removeItem(CLAVE_ALMACEN); } else { window.localStorage.setItem(CLAVE_ALMACEN, texto); } } catch (e) { /* sigue la copia en memoria */ }
+  }
+
+  // ---------------- Pintura (solo textContent) ----------------
+
+  function mostrar(nodo, si) { nodo.hidden = !si; }
+
+  function poner(nodo, texto) {
+    nodo.textContent = texto;
+    mostrar(nodo, texto !== '');
+  }
+
+  function pintarCaja() {
+    var v = C.vistaCaja(estado, ui);
+    el.stock.textContent = v.stock;
+    el.stockEtiqueta.textContent = v.stockEtiqueta;
+    el.efectivo.textContent = v.efectivo;
+    poner(el.rechazo, rechazo);
+    poner(el.fallaEstado, falloEstado ? C.TEXTOS.falloEstado : '');
+    for (var i = 0; i < botonesCantidad.length; i++) {
+      var b = botonesCantidad[i];
+      b.setAttribute('aria-pressed', Number(b.getAttribute('data-cantidad')) === v.cantidad ? 'true' : 'false');
+      b.disabled = v.confirmando;
+    }
+    el.mas.setAttribute('aria-pressed', v.masSeleccionado ? 'true' : 'false');
+    el.mas.disabled = v.confirmando || !v.masActivo;
+    mostrar(el.bloquePasas, v.pasasVisible);
+    el.pasas.textContent = String(v.pasas);
+    el.pasasMenos.disabled = v.confirmando || !v.pasasMenos;
+    el.pasasMas.disabled = v.confirmando || !v.pasasMas;
+    el.cantidadTexto.textContent = v.cantidadTexto;
+    el.total.textContent = v.total;
+    mostrar(el.abrirNota, !v.notaAbierta);
+    mostrar(el.bloqueNota, v.notaAbierta);
+    if (el.nota.value !== v.nota) el.nota.value = v.nota;
+    el.nota.disabled = v.confirmando;
+    poner(el.motivo, v.motivo);
+    el.botonEfectivo.disabled = v.confirmando || !v.puedeVender;
+    el.botonLlave.disabled = v.confirmando || !v.puedeVender;
+    el.sinStock.disabled = v.confirmando;
+    el.actualizar.disabled = v.confirmando;
+  }
+
+  function pintarBarra(enCaja) {
+    var v = C.vistaConfirmacion(ui, estado);
+    var ver = enCaja && v.visible;
+    mostrar(el.barra, ver);
+    document.body.classList.toggle('con-barra', ver);
+    if (!ver) return;
+    el.barraTitulo.textContent = v.titulo;
+    el.barraLinea.textContent = v.linea;
+    poner(el.barraDetalle, v.detalle);
+    mostrar(el.barraLlave, v.llave !== '');
+    el.barraLlaveTexto.textContent = v.llave;
+    poner(el.barraTitular, v.titular);
+    poner(el.barraAyuda, v.ayuda);
+    el.barraBoton.textContent = v.boton;
+  }
+
+  function pintar() {
+    var p = C.pantalla(guardado, { enviando: enviando, verificando: verificando, hayResultado: resultado !== null, hayEstado: estado !== null });
+    mostrar(el.entrar, p === 'ENTRAR');
+    mostrar(el.cargando, p === 'CARGANDO');
+    mostrar(el.caja, p === 'CAJA');
+    mostrar(el.resultado, p === 'RESULTADO');
+    mostrar(el.pendiente, p === 'ENVIANDO' || p === 'REINTENTAR');
+    mostrar(el.salir, p === 'CAJA' || p === 'RESULTADO' || p === 'CARGANDO');
+    poner(el.quien, p === 'ENTRAR' ? '' : (guardado.atendido_por || ''));
+
+    if (p === 'ENTRAR') {
+      poner(el.entrarMensaje, mensajeEntrada);
+      if (el.nombre.value === '' && guardado.atendido_por) el.nombre.value = guardado.atendido_por;
+    }
+    if (p === 'CARGANDO') {
+      el.cargandoTexto.textContent = falloEstado ? C.TEXTOS.falloEstado : C.TEXTOS.cargando;
+      mostrar(el.cargandoReintentar, falloEstado);
+    }
+    if (p === 'CAJA') pintarCaja();
+    if (p === 'RESULTADO') {
+      el.resultadoTitulo.textContent = resultado.titulo;
+      poner(el.resultadoCobrado, resultado.cobrado);
+      poner(el.resultadoQuedan, resultado.quedan);
+    }
+    if (p === 'ENVIANDO' || p === 'REINTENTAR') {
+      var vp = C.vistaPendiente(guardado, p === 'ENVIANDO');
+      el.pendienteTexto.textContent = vp.texto;
+      el.pendienteResumen.textContent = vp.resumen;
+      mostrar(el.reintentar, vp.reintentar);
+    }
+    pintarBarra(p === 'CAJA');
+  }
+
+  // ---------------- Servidor ----------------
+
+  function recibirEstado(n, r) {
+    if (n !== pedidoEstado) return;
+    var c = C.clasificarEstado(r);
+    verificando = false;
+    if (c.tipo === 'OK') {
+      estado = c.estado;
+      falloEstado = false;
+      ui = C.ajustarUi(ui, estado);
+    } else if (c.tipo === 'DENEGADO') {
+      guardado = C.sinToken(guardado);
+      persistir();
+      estado = null;
+      resultado = null;
+      mensajeEntrada = c.mensaje;
+    } else {
+      falloEstado = true;
+    }
+    pintar();
+  }
+
+  function pedirEstado() {
+    if (!guardado.token) return;
+    pedidoEstado += 1;
+    var n = pedidoEstado;
+    var limite = window.setTimeout(function () { recibirEstado(n, null); }, C.LIMITE_ESPERA_MS);
+    try {
+      google.script.run
+        .withSuccessHandler(function (r) { window.clearTimeout(limite); recibirEstado(n, r); })
+        .withFailureHandler(function () { window.clearTimeout(limite); recibirEstado(n, null); })
+        .adminEjecutar(guardado.token, 'estado', { atendido_por: guardado.atendido_por || '' });
+    } catch (e) {
+      window.clearTimeout(limite);
+      recibirEstado(n, null);
+    }
+  }
+
+  function recibirAnotar(r, contexto) {
+    var res = C.aplicarRespuesta(guardado, {
+      respuesta: r, reqId: contexto.reqId, intento: contexto.intento, intentoVigente: intentoVigente
+    });
+    if (res.efecto === 'IGNORAR') return;
+    enviando = false;
+    if (res.efecto === 'REINTENTAR') { pintar(); return; }
+    guardado = res.guardado;
+    persistir();
+    var vista = C.vistaResultado(res.respuesta, res.enviado);
+    if (res.efecto === 'RESULTADO') {
+      resultado = vista;
+      rechazo = '';
+      ui = C.uiInicial();
+    } else {
+      rechazo = vista ? vista.titulo : C.TEXTOS.rechazoGenerico;
+      ui = C.pulsar(ui, { tipo: 'VOLVER' }, estado);
+    }
+    pintar();
+    pedirEstado();
+  }
+
+  function enviarPendiente() {
+    var p = guardado.pendiente;
+    if (!p || !guardado.token || enviando) return;
+    intentoVigente += 1;
+    var contexto = { reqId: p.req_id, intento: intentoVigente };
+    enviando = true;
+    pintar();
+    var limite = window.setTimeout(function () { recibirAnotar(null, contexto); }, C.LIMITE_ESPERA_MS);
+    try {
+      google.script.run
+        .withSuccessHandler(function (r) { window.clearTimeout(limite); recibirAnotar(r, contexto); })
+        .withFailureHandler(function () { window.clearTimeout(limite); recibirAnotar(null, contexto); })
+        .adminEjecutar(guardado.token, 'anotar', p);
+    } catch (e) {
+      window.clearTimeout(limite);
+      recibirAnotar(null, contexto);
+    }
+  }
+
+  // ---------------- Acciones del usuario ----------------
+
+  function tocar(accion) {
+    ui = C.pulsar(ui, accion, estado);
+    rechazo = '';
+    pintar();
+  }
+
+  for (var i = 0; i < botonesCantidad.length; i++) {
+    botonesCantidad[i].addEventListener('click', function (ev) {
+      tocar({ tipo: 'CANTIDAD', valor: Number(ev.currentTarget.getAttribute('data-cantidad')) });
+    });
+  }
+  el.mas.addEventListener('click', function () { tocar({ tipo: 'MAS' }); });
+  el.pasasMenos.addEventListener('click', function () { tocar({ tipo: 'PASAS_MENOS' }); });
+  el.pasasMas.addEventListener('click', function () { tocar({ tipo: 'PASAS_MAS' }); });
+  el.abrirNota.addEventListener('click', function () { tocar({ tipo: 'ABRIR_NOTA' }); el.nota.focus(); });
+  el.nota.addEventListener('input', function () { ui = C.pulsar(ui, { tipo: 'NOTA', valor: el.nota.value }, estado); });
+  el.botonEfectivo.addEventListener('click', function () { tocar({ tipo: 'METODO', valor: 'EFECTIVO' }); });
+  el.botonLlave.addEventListener('click', function () { tocar({ tipo: 'METODO', valor: 'LLAVE' }); });
+  el.sinStock.addEventListener('click', function () { tocar({ tipo: 'SIN_STOCK' }); });
+  el.barraVolver.addEventListener('click', function () { tocar({ tipo: 'VOLVER' }); });
+
+  el.barraBoton.addEventListener('click', function () {
+    if (guardado.pendiente || enviando) return;
+    var reqId = C.generarReqId(window.crypto);
+    var datos = reqId === null ? null : C.armarAnotar(ui, guardado.atendido_por, reqId);
+    if (datos === null) {
+      ui = C.pulsar(ui, { tipo: 'VOLVER' }, estado);
+      rechazo = reqId === null ? C.TEXTOS.errorNavegador : C.TEXTOS.rechazoGenerico;
+      pintar();
+      return;
+    }
+    // El envío queda guardado ANTES de llamar al servidor: un corte deja "Reintentar".
+    guardado = C.conPendiente(guardado, datos);
+    persistir();
+    enviarPendiente();
+  });
+
+  el.reintentar.addEventListener('click', enviarPendiente);
+  el.nueva.addEventListener('click', function () { resultado = null; ui = C.uiInicial(); pintar(); });
+  el.actualizar.addEventListener('click', pedirEstado);
+  el.cargandoReintentar.addEventListener('click', function () { falloEstado = false; pintar(); pedirEstado(); });
+
+  el.entrarBoton.addEventListener('click', function () {
+    var v = C.validarEntrada(el.clave.value, el.nombre.value);
+    poner(el.errorClave, v.errores.token || '');
+    poner(el.errorNombre, v.errores.nombre || '');
+    if (!v.ok) return;
+    guardado = C.conAcceso(guardado, el.clave.value, el.nombre.value);
+    persistir();
+    el.clave.value = '';
+    mensajeEntrada = '';
+    estado = null;
+    falloEstado = false;
+    verificando = true;
+    pintar();
+    pedirEstado();
+  });
+
+  el.salir.addEventListener('click', function () {
+    if (guardado.pendiente) return;
+    guardado = C.sinToken(guardado);
+    persistir();
+    estado = null;
+    resultado = null;
+    rechazo = '';
+    mensajeEntrada = '';
+    ui = C.uiInicial();
+    pintar();
+  });
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && guardado.token && !guardado.pendiente && !enviando) pedirEstado();
+  });
+
+  guardado = C.leerGuardado(leerAlmacen());
+  pintar();
+  pedirEstado();
+})();
+</script>
+</body>
+</html>

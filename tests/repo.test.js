@@ -765,7 +765,7 @@ test('R11: openById una sola vez en crearPedido; superficies públicas correctas
     while ((m = re.exec(txt)) !== null) todas.push(m[1]);
     return todas.filter((n) => n[n.length - 1] !== '_');
   }
-  assert.deepEqual(publicas('Code.gs').sort(), ['alEditar', 'crearPedido', 'doGet', 'obtenerDisponibilidad']);
+  assert.deepEqual(publicas('Code.gs').sort(), ['adminEjecutar', 'alEditar', 'crearPedido', 'doGet', 'obtenerDisponibilidad']);
   assert.deepEqual(publicas('RepoSheets.gs'), []);
   assert.deepEqual(publicas('Telegram.gs'), []);
 

@@ -2,7 +2,8 @@
  * Code.gs — Punto de entrada de venta-v1 (Apps Script V8, contrato v7).
  *
  * ÚNICAS funciones públicas (sin `_`): doGet, obtenerDisponibilidad,
- * crearPedido, alEditar. Todo lo demás termina en `_`.
+ * crearPedido, alEditar y adminEjecutar (delega en Admin.gs). Todo lo demás
+ * termina en `_`.
  *
  * Abre el libro (openById) UNA sola vez por invocación y pasa `ss` a los
  * helpers. La lógica de negocio vive en Dominio.
@@ -25,6 +26,14 @@ function codeAbrirLibro_() {
 // --------------------------------------------------------------------------
 
 function doGet(e) {
+  // §6: con vista=admin se sirve el panel, sin datos (todo llega por adminEjecutar).
+  if (e && e.parameter && e.parameter.vista === 'admin') {
+    var panel = HtmlService.createHtmlOutputFromFile('admin');
+    panel.addMetaTag('viewport', 'width=device-width, initial-scale=1');
+    panel.setTitle('Caja');
+    return panel;
+  }
+
   var salida;
   try {
     salida = HtmlService.createHtmlOutputFromFile('index');
@@ -180,6 +189,11 @@ function alEditar(e) {
     try { SpreadsheetApp.flush(); } catch (eFlush) {}
     if (tieneLock) lock.releaseLock();
   }
+}
+
+// Panel de caja (§11). Token, rol, candado y validación viven en Admin.gs.
+function adminEjecutar(token, accion, datos) {
+  return adminDespachar_(token, accion, datos);
 }
 
 // --------------------------------------------------------------------------
