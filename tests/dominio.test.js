@@ -221,9 +221,31 @@ test('P11: segundo pedido activo, mismo teléfono -> rechazado', () => {
   const e = estadoBase();
   loteConStock(e, 'L-001', 5);
   const r1 = Dominio.crearPedido(e, payloadPedido({ cantidad: 1, idempotency_key: 'clave-de-prueba-aaaa' }), AHORA);
+  assert.strictEqual(r1.ok, true);
+  assert.strictEqual(r1.estado_pedido, 'NUEVO');
   aplicar(e, r1);
+  const rechazado = (r, caso) => {
+    assert.strictEqual(r.ok, false, caso);
+    assert.strictEqual(r.mensaje, 'Ya tienes un pedido activo con este teléfono.', caso);
+    assert.strictEqual(r.total_calculado_cop, 0, caso);
+    assert.deepStrictEqual(r.cambios, { insertar: {}, actualizar: [] }, caso);
+  };
   const r2 = Dominio.crearPedido(e, payloadPedido({ cantidad: 1, idempotency_key: 'clave-de-prueba-bbbb' }), AHORA);
   assert.strictEqual(r2.ok, false);
+  rechazado(r2, 'mismo teléfono 3001234567');
+
+  // Mismo celular en formato equivalente, mientras r1 sigue NUEVO.
+  assert.strictEqual(e.pedidos.find((p) => p.pedido_id === r1.pedido_id).estado_pedido, 'NUEVO');
+  const r3 = Dominio.crearPedido(e, payloadPedido({ cantidad: 1, telefono: '+57 300 123 4567', idempotency_key: 'clave-de-prueba-cccc' }), AHORA);
+  rechazado(r3, 'formato equivalente +57 300 123 4567');
+
+  // Decisión actual: un pedido CONFIRMADO no bloquea un pedido nuevo con el mismo teléfono.
+  const c = Dominio.confirmar(e, { pedido_id: r1.pedido_id }, AHORA);
+  assert.strictEqual(c.ok, true);
+  aplicar(e, c);
+  assert.strictEqual(e.pedidos.find((p) => p.pedido_id === r1.pedido_id).estado_pedido, 'CONFIRMADO');
+  const r4 = Dominio.crearPedido(e, payloadPedido({ cantidad: 1, idempotency_key: 'clave-de-prueba-dddd' }), AHORA);
+  assert.strictEqual(r4.ok, true);
 });
 
 test('P12: cambiar precio en Productos -> nuevo usa nuevo; anterior y devolución conservan original', () => {

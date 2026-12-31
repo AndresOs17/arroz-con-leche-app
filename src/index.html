@@ -1405,7 +1405,8 @@ const Interfaz = (function () {
     if (estado === 'CONFIRMADO') return { tipo: 'CONFIRMADO', mostrarLlave: false };
     if (estado === 'EN_ESPERA') return { tipo: 'EN_ESPERA', mostrarLlave: false };
     if (estado === 'NUEVO') {
-      var vencido = !esNumero(venceLocalMs) || !esNumero(ahoraMs) || ahoraMs >= venceLocalMs;
+      // Fail-closed, igual que tipoWhatsapp: sin reservado_hasta válido, sin plazo o sin hora, vencido.
+      var vencido = isoAMs(respuesta.reservado_hasta) === null || !esNumero(venceLocalMs) || !esNumero(ahoraMs) || ahoraMs >= venceLocalMs;
       if (vencido) return { tipo: 'NUEVO_VENCIDO', mostrarLlave: false };
       if (metodo === 'LLAVE') return { tipo: 'NUEVO_LLAVE', mostrarLlave: true };
       if (metodo === 'EFECTIVO') return { tipo: 'NUEVO_EFECTIVO', mostrarLlave: false };
@@ -1442,26 +1443,28 @@ const Interfaz = (function () {
     return '';
   }
 
-  // Bloques de pago del recibo. bloque = bloqueLlave(...). NUEVO_LLAVE: Paso 1 (llave) solo
-  // si hay llave; sin llave, el bloque del comprobante va sin número (sin "Paso 2" huérfano)
-  // y lleva el plazo. NUEVO_EFECTIVO: frase de efectivo. mostrarEstado: si se ven los
-  // mensajes de mensajesRecibo (en NUEVO_LLAVE los reemplazan los pasos).
+  // Bloques de pago del recibo. bloque = bloqueLlave(...). NUEVO_LLAVE con llave: Paso 1
+  // (transferir) y Paso 2 (comprobante por WhatsApp). Sin llave a la vista nunca se pide
+  // comprobante ni foto, y el WhatsApp va con el texto general (waGenerico): en CARGANDO no
+  // hay bloque; en PEDIR_DATOS y FALLO el bloque pide los datos de pago y conserva el plazo.
+  // NUEVO_EFECTIVO: frase de efectivo. mostrarEstado: si se ven los mensajes de
+  // mensajesRecibo (en NUEVO_LLAVE los reemplazan los pasos).
   function vistaPago(tipo, bloque, totalCop, venceLocalMs) {
     var total = formatearCOP(totalCop);
     var hora = formatearHora(venceLocalMs);
     var plazo = hora !== '' ? 'Antes de las ' + hora : '';
-    var r = { mostrarEstado: true, pasoLlave: null, comprobante: null, efectivo: '', botonWhatsapp: TEXTOS.botonWhatsapp, resguardo: '' };
+    var r = { mostrarEstado: true, pasoLlave: null, comprobante: null, efectivo: '', botonWhatsapp: TEXTOS.botonWhatsapp, waGenerico: false, resguardo: '' };
     if (tipo === 'NUEVO_LLAVE') {
-      var conLlave = bloque === 'LLAVE';
       r.mostrarEstado = false;
-      if (conLlave) r.pasoLlave = { titulo: 'Paso 1 — Transfiere ' + total, plazo: plazo };
-      r.comprobante = {
-        titulo: (conLlave ? 'Paso 2 — ' : '') + TEXTOS.comprobanteTitulo,
-        plazo: conLlave ? '' : plazo,
-        texto: TEXTOS.comprobanteTexto
-      };
-      r.botonWhatsapp = TEXTOS.botonComprobante;
       r.resguardo = TEXTOS.resguardoLlave;
+      if (bloque === 'LLAVE') {
+        r.pasoLlave = { titulo: 'Paso 1 — Transfiere ' + total, plazo: plazo };
+        r.comprobante = { titulo: 'Paso 2 — ' + TEXTOS.comprobanteTitulo, plazo: '', texto: TEXTOS.comprobanteTexto };
+        r.botonWhatsapp = TEXTOS.botonComprobante;
+      } else {
+        r.waGenerico = true;
+        if (bloque === 'PEDIR_DATOS' || bloque === 'FALLO') r.comprobante = { titulo: TEXTOS.pedirDatos, plazo: plazo, texto: '' };
+      }
     } else if (tipo === 'NUEVO_EFECTIVO') {
       r.efectivo = TEXTOS.pagoEfectivo;
       r.botonWhatsapp = TEXTOS.botonConfirmar;
@@ -1489,16 +1492,16 @@ const Interfaz = (function () {
     return nombre.replace(/\s+/g, ' ').trim().slice(0, 60).trim();
   }
 
-  // Plantilla de WhatsApp: CERRADO sin recibo; un NUEVO vencido (si se pasa ahoraMs) o sin
-  // reservado_hasta válido usa NUEVO_VENCIDO, que nunca pide comprobante. OTRO: CANCELADO,
-  // ENTREGADO o estados desconocidos.
+  // Plantilla de WhatsApp: CERRADO sin recibo; un NUEVO vencido, sin reservado_hasta válido o
+  // sin ahoraMs válido usa NUEVO_VENCIDO, que nunca pide comprobante (fail-closed, igual que
+  // vistaRecibo). OTRO: CANCELADO, ENTREGADO o estados desconocidos.
   function tipoWhatsapp(recibo, ahoraMs) {
     if (!esObjeto(recibo) || !textoNoVacio(recibo.pedido_id)) return 'CERRADO';
     var estado = recortar(recibo.estado_pedido);
     if (estado === 'CONFIRMADO' || estado === 'EN_ESPERA') return estado;
     if (estado !== 'NUEVO') return 'OTRO';
     if (isoAMs(recibo.reservado_hasta) === null || !esNumero(recibo.vence_local)) return 'NUEVO_VENCIDO';
-    if (esNumero(ahoraMs) && ahoraMs >= recibo.vence_local) return 'NUEVO_VENCIDO';
+    if (!esNumero(ahoraMs) || ahoraMs >= recibo.vence_local) return 'NUEVO_VENCIDO';
     if (recibo.metodo_previsto === 'LLAVE') return 'NUEVO_LLAVE';
     if (recibo.metodo_previsto === 'EFECTIVO') return 'NUEVO_EFECTIVO';
     return 'OTRO';
@@ -1892,21 +1895,25 @@ const Interfaz = (function () {
       mostrar(el.titular, visibles.titular_llave);
       el.copiarEstado.textContent = estadoCopia;
     }
-    var alterna = bloque === 'PEDIR_DATOS' ? I.TEXTOS.pedirDatos
+    // En PEDIR_DATOS el aviso "Pídenos los datos" va como título del bloque de pago (con su
+    // botón de WhatsApp); aquí solo se muestra si ese bloque no está.
+    var alterna = bloque === 'PEDIR_DATOS' ? (pago.comprobante === null ? I.TEXTOS.pedirDatos : '')
       : bloque === 'CARGANDO' ? I.TEXTOS.cargandoPago
         : bloque === 'FALLO' ? I.TEXTOS.falloPago : '';
     el.llaveAlternaTexto.textContent = alterna;
     mostrar(el.llaveAlterna, alterna !== '');
     mostrar(el.llaveReintentar, bloque === 'FALLO');
 
-    // Paso 2 (o bloque único si no hay llave): comprobante por WhatsApp.
-    var textoWa = I.textoWhatsapp(r, nombreSesion, ahora);
+    // Paso 2 (con llave): comprobante por WhatsApp. Sin llave, el bloque pide los datos de pago
+    // y el WhatsApp va con el texto general (nunca "Aquí te envío la foto del comprobante").
+    var textoWa = pago.waGenerico ? I.TEXTOS.waGenerico : I.textoWhatsapp(r, nombreSesion, ahora);
     mostrar(el.pasoComprobante, pago.comprobante !== null);
     if (pago.comprobante !== null) {
       el.pasoComprobanteTitulo.textContent = pago.comprobante.titulo;
       el.pasoComprobantePlazo.textContent = pago.comprobante.plazo;
       mostrar(el.pasoComprobantePlazo, pago.comprobante.plazo !== '');
       el.pasoComprobanteTexto.textContent = pago.comprobante.texto;
+      mostrar(el.pasoComprobanteTexto, pago.comprobante.texto !== '');
       pintarWhatsapp(el.comprobanteWa, textoWa, true, pago.botonWhatsapp);
     } else {
       vaciar(el.comprobanteWa);

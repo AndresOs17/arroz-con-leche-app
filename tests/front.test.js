@@ -240,7 +240,8 @@ function verificarCalcularVence(X) {
 
 function verificarVistaRecibo(X) {
   const V = T_20_40;
-  const nuevo = { estado_pedido: 'NUEVO' };
+  // Fail-closed: un NUEVO necesita reservado_hasta ISO válido para ser pagable.
+  const nuevo = { estado_pedido: 'NUEVO', reservado_hasta: '2026-12-30T20:40:00.000Z' };
   const casos = [
     [{ estado_pedido: 'CANCELADO' }, 'LLAVE', V - 1, V, 'CANCELADO', false],
     [{ estado_pedido: 'ENTREGADO' }, 'LLAVE', V - 1, V, 'ENTREGADO', false],
@@ -254,6 +255,14 @@ function verificarVistaRecibo(X) {
     [nuevo, 'LLAVE', V - 1, null, 'NUEVO_VENCIDO', false],
     [nuevo, 'LLAVE', V - 1, NaN, 'NUEVO_VENCIDO', false],
     [nuevo, 'LLAVE', V - 1, String(V), 'NUEVO_VENCIDO', false],
+    // Sin hora actual válida, o con reservado_hasta ausente, nulo o inválido: vencido aunque el plazo siga.
+    [nuevo, 'LLAVE', undefined, V, 'NUEVO_VENCIDO', false],
+    [nuevo, 'LLAVE', NaN, V, 'NUEVO_VENCIDO', false],
+    [{ estado_pedido: 'NUEVO' }, 'LLAVE', V - 1, V, 'NUEVO_VENCIDO', false],
+    [{ estado_pedido: 'NUEVO', reservado_hasta: null }, 'LLAVE', V - 1, V, 'NUEVO_VENCIDO', false],
+    [{ estado_pedido: 'NUEVO', reservado_hasta: 'mañana' }, 'EFECTIVO', V - 1, V, 'NUEVO_VENCIDO', false],
+    [{ estado_pedido: 'NUEVO', reservado_hasta: '2026-02-30T10:00:00Z' }, 'LLAVE', V - 1, V, 'NUEVO_VENCIDO', false],
+    [{ estado_pedido: 'NUEVO', reservado_hasta: T_20_40 }, 'LLAVE', V - 1, V, 'NUEVO_VENCIDO', false],
     [nuevo, 'OTRO', V - 1, V, 'DESCONOCIDO', false],
     [{ estado_pedido: 'LISTO' }, 'LLAVE', V - 1, V, 'DESCONOCIDO', false],
     [{ estado_pedido: null }, 'LLAVE', V - 1, V, 'DESCONOCIDO', false],
@@ -400,12 +409,16 @@ test('F2 enlaceWhatsapp y textoWhatsapp: solo wa.me, sin datos personales', () =
     assert.equal(I.enlaceWhatsapp(malo, 'x'), null, String(malo));
   }
   assert.equal(
-    I.textoWhatsapp(RECIBO),
+    I.textoWhatsapp(RECIBO, '', T_21_05),
     'Hola \u{1F44B}\nAcabo de hacer el pedido P-0007 (2 vasos (1 con pasas) · $10.000).\nAquí te envío la foto del comprobante de pago \u{1F4F8}\u{1F64F}'
   );
+  // Fail-closed: sin ahoraMs (o con NaN) un NUEVO no pide comprobante.
+  const vencidoSinHora = 'Hola \u{1F44B}\nHice el pedido P-0007 (2 vasos (1 con pasas)), pero el plazo de reserva venció.\n¿Todavía hay vasos disponibles antes de pagar?';
+  assert.equal(I.textoWhatsapp(RECIBO), vencidoSinHora);
+  assert.equal(I.textoWhatsapp(RECIBO, '', NaN), vencidoSinHora);
   assert.equal(I.textoWhatsapp(null), 'Hola \u{1F44B}\nQuiero saber cuándo habrá arroz con leche.');
   const conPersonales = recibo({ cliente_nombre: 'Ana Pérez', telefono: '3009998877', apto_torre: 'Torre 2 apto 301' });
-  const texto = I.textoWhatsapp(conPersonales);
+  const texto = I.textoWhatsapp(conPersonales, '', T_21_05);
   assert.ok(!texto.includes('Ana') && !texto.includes('3009998877') && !texto.includes('Torre'), texto);
   // Texto no vacío pero inválido: sin botón (numeroWhatsapp null) y el bloque sigue "visible"
   // para mostrar "Búscanos para confirmar".
@@ -1580,8 +1593,8 @@ test('F19 privacidad: recibo y WhatsApp sin lugar ni hora', () => {
   const textos = [
     JSON.stringify(r.guardado),
     I.serializarGuardado(r.guardado),
-    I.textoWhatsapp(r.guardado.recibo),
-    decodeURIComponent(I.enlaceWhatsapp('573109998877', I.textoWhatsapp(r.guardado.recibo))),
+    I.textoWhatsapp(r.guardado.recibo, '', T_21_05),
+    decodeURIComponent(I.enlaceWhatsapp('573109998877', I.textoWhatsapp(r.guardado.recibo, '', T_21_05))),
     I.TEXTOS.waCerrado,
     I.textoWhatsapp(null),
   ];
@@ -1645,23 +1658,27 @@ test('F6 vistaPago: NUEVO_LLAVE en 2 pasos; sin llave no hay "Paso 2" huérfano;
   assert.equal(llave.resguardo, '¿Ya pagaste? No transfieras otra vez. Este plazo es solo para pagar; la entrega la coordinamos por WhatsApp.');
   assert.equal(llave.efectivo, '');
 
-  for (const bloque of ['PEDIR_DATOS', 'CARGANDO', 'FALLO']) {
+  assert.equal(llave.waGenerico, false, 'con llave, WhatsApp con la plantilla del comprobante');
+
+  // Sin llave a la vista no se pide comprobante ni foto y el WhatsApp va con el texto general:
+  // CARGANDO oculta el bloque; PEDIR_DATOS y FALLO lo usan para pedir los datos de pago.
+  verificarPagoSinLlave(I);
+  for (const bloque of ['PEDIR_DATOS', 'FALLO']) {
     const sin = I.vistaPago('NUEVO_LLAVE', bloque, 10000, V);
-    assert.equal(sin.pasoLlave, null, bloque);
-    assert.equal(sin.comprobante.titulo, 'Envía la foto del comprobante', 'sin "Paso 2" huérfano');
     assert.match(normal(sin.comprobante.plazo), /^Antes de las 4:30 p\. ?m\.$/, 'el plazo sigue visible');
     assert.equal(sin.resguardo, llave.resguardo, 'resguardo una sola vez');
   }
+  assert.equal(I.vistaPago('NUEVO_LLAVE', 'CARGANDO', 10000, V).resguardo, llave.resguardo);
 
   const efectivo = I.vistaPago('NUEVO_EFECTIVO', 'OCULTO', 10000, V);
   igual(efectivo, {
     mostrarEstado: true, pasoLlave: null, comprobante: null,
     efectivo: 'Paga en efectivo al recibir. Escríbenos por WhatsApp para confirmar tu entrega.',
-    botonWhatsapp: 'Confirmar por WhatsApp', resguardo: '',
+    botonWhatsapp: 'Confirmar por WhatsApp', waGenerico: false, resguardo: '',
   });
   for (const tipo of ['CONFIRMADO', 'EN_ESPERA', 'NUEVO_VENCIDO', 'CANCELADO', 'ENTREGADO', 'DESCONOCIDO']) {
     igual(I.vistaPago(tipo, 'OCULTO', 10000, V), {
-      mostrarEstado: true, pasoLlave: null, comprobante: null, efectivo: '', botonWhatsapp: 'Escribir por WhatsApp', resguardo: '',
+      mostrarEstado: true, pasoLlave: null, comprobante: null, efectivo: '', botonWhatsapp: 'Escribir por WhatsApp', waGenerico: false, resguardo: '',
     }, tipo);
   }
 });
@@ -2009,6 +2026,104 @@ test('F8 las funciones puras de v9 no mutan sus argumentos', () => {
 });
 
 // --------------------------------------------------------------------------
+// Guardas contra regresiones de v9 (casos directos; también las usan las roturas 10–15)
+// --------------------------------------------------------------------------
+
+// Todos los textos (valores string) de un objeto, en profundidad.
+function textosDe(v) {
+  if (typeof v === 'string') return [v];
+  if (v !== null && typeof v === 'object') return Object.keys(v).reduce((a, k) => a.concat(textosDe(v[k])), []);
+  return [];
+}
+
+// tipoWhatsapp y vistaRecibo: el mismo criterio fail-closed.
+function verificarFailClosed(X) {
+  const vence = RECIBO.vence_local;
+  for (const ahora of [undefined, null, NaN, Infinity, String(T_21_05)]) {
+    assert.equal(X.tipoWhatsapp(RECIBO, ahora), 'NUEVO_VENCIDO', 'tipoWhatsapp sin hora ' + String(ahora));
+    assert.equal(X.vistaRecibo(RECIBO, 'LLAVE', ahora, vence).tipo, 'NUEVO_VENCIDO', 'vistaRecibo sin hora ' + String(ahora));
+    assert.ok(!X.textoWhatsapp(RECIBO, 'Ana', ahora).includes('comprobante'), 'sin hora no pide comprobante');
+  }
+  for (const reservado of [null, undefined, '', 'mañana', '2026-02-30T10:00:00Z', T_20_30]) {
+    const r = recibo({ reservado_hasta: reservado });
+    assert.equal(X.tipoWhatsapp(r, T_21_05), 'NUEVO_VENCIDO', 'tipoWhatsapp reservado ' + String(reservado));
+    igual(X.vistaRecibo(r, 'LLAVE', T_21_05, vence), { tipo: 'NUEVO_VENCIDO', mostrarLlave: false }, 'vistaRecibo reservado ' + String(reservado));
+  }
+  assert.equal(X.tipoWhatsapp(RECIBO, T_21_05), 'NUEVO_LLAVE');
+  igual(X.vistaRecibo(RECIBO, 'LLAVE', T_21_05, vence), { tipo: 'NUEVO_LLAVE', mostrarLlave: true });
+  // Simetría: para un NUEVO, las dos funciones vencen en los mismos casos.
+  const variantes = [RECIBO, recibo({ metodo_previsto: 'EFECTIVO' }), recibo({ reservado_hasta: null }),
+    recibo({ vence_local: null }), recibo({ reservado_hasta: 'x' })];
+  for (const r of variantes) {
+    for (const ahora of [T_21_05, T_21_29, T_21_30, undefined, NaN]) {
+      const enWhatsapp = X.tipoWhatsapp(r, ahora) === 'NUEVO_VENCIDO';
+      const enRecibo = X.vistaRecibo(r, r.metodo_previsto, ahora, r.vence_local).tipo === 'NUEVO_VENCIDO';
+      assert.equal(enWhatsapp, enRecibo, JSON.stringify([r.reservado_hasta, r.vence_local, ahora]));
+    }
+  }
+}
+
+// vistaPago sin llave a la vista: nada de comprobante, foto ni pantallazo.
+function verificarPagoSinLlave(X) {
+  const V = T_21_30;
+  assert.equal(X.vistaPago('NUEVO_LLAVE', 'CARGANDO', 10000, V).comprobante, null, 'CARGANDO oculta #paso-comprobante');
+  for (const bloque of ['PEDIR_DATOS', 'FALLO']) {
+    const p = X.vistaPago('NUEVO_LLAVE', bloque, 10000, V);
+    assert.ok(p.comprobante !== null, bloque + ' pide los datos de pago');
+    assert.equal(p.comprobante.titulo, 'Pídenos los datos por WhatsApp', bloque);
+    assert.equal(p.comprobante.texto, '', bloque);
+  }
+  for (const bloque of ['PEDIR_DATOS', 'CARGANDO', 'FALLO']) {
+    const p = X.vistaPago('NUEVO_LLAVE', bloque, 10000, V);
+    assert.equal(p.pasoLlave, null, bloque);
+    assert.equal(p.waGenerico, true, bloque + ': WhatsApp con el texto general');
+    assert.equal(p.botonWhatsapp, 'Escribir por WhatsApp', bloque);
+    for (const t of textosDe(p)) assert.ok(!/comprobante|foto|pantallazo/i.test(t), bloque + ': ' + t);
+  }
+  const llave = X.vistaPago('NUEVO_LLAVE', 'LLAVE', 10000, V);
+  assert.equal(llave.waGenerico, false);
+  assert.match(llave.comprobante.texto, /pantallazo o foto/);
+  assert.equal(X.TEXTOS.waGenerico, 'Hola, tengo una consulta sobre mi pedido de arroz con leche');
+  assert.ok(!/comprobante|foto/i.test(X.TEXTOS.waGenerico));
+}
+
+// Guarda de bandera: con hora apagada (defecto o parcial) no hay hora.
+function verificarGuardaHora(X) {
+  const d = datos({ cantidad: 1 });
+  assert.equal(X.horaVisible(d, DISP), false, 'hora apagada por defecto');
+  assert.equal(X.horaVisible(d, DISP, { puntoEncuentro: true }), false, 'parcial sin hora');
+  assert.equal(X.horaVisible(d, DISP, { hora: true }), true, 'hora encendida');
+  assert.equal(X.vistaExtras(d, extrasDe({ hora_opcion: HORA_TARDE }), DISP, {}).mostrarHora, false);
+  assert.equal(X.componerNota(datos({ cantidad: 1, nota_cliente: 'x' }), extrasDe({ hora_opcion: HORA_TARDE }), DISP, { puntoEncuentro: true }), 'x');
+}
+
+// Fotos: solo data: WebP/JPEG en Base64; nunca SVG ni URLs.
+function verificarFotos(X) {
+  for (const mala of ['data:image/svg+xml;base64,AAAA', 'https://ejemplo.co/foto.jpg', 'http://ejemplo.co/foto.jpg', 'data:image/png;base64,AAAA']) {
+    assert.equal(X.esFotoDataValida(mala), false, mala);
+  }
+  assert.equal(X.esFotoDataValida(FOTO_A), true);
+  igual(X.vistaFotos([{ src: 'data:image/svg+xml;base64,AAAA' }, { src: 'https://ejemplo.co/a.jpg' }]), { modo: 'OCULTA', fotos: [], total: 0 });
+}
+
+test('F21 fail-closed: tipoWhatsapp y vistaRecibo coinciden sin hora o sin reservado_hasta válido', () => {
+  verificarFailClosed(I);
+});
+
+test('F6 estática: #paso-comprobante sin llave no pide foto ni prellena el comprobante', () => {
+  assert.match(DOM, /var textoWa = pago\.waGenerico \? I\.TEXTOS\.waGenerico : I\.textoWhatsapp\(r, nombreSesion, ahora\);/);
+  assert.equal((DOM.match(/I\.textoWhatsapp\(r, /g) || []).length, 1, 'la plantilla del recibo solo pasa por textoWa');
+  assert.match(DOM, /mostrar\(el\.pasoComprobante, pago\.comprobante !== null\);/);
+  assert.match(DOM, /mostrar\(el\.pasoComprobanteTexto, pago\.comprobante\.texto !== ''\);/);
+  assert.match(DOM, /var alterna = bloque === 'PEDIR_DATOS' \? \(pago\.comprobante === null \? I\.TEXTOS\.pedirDatos : ''\)/);
+});
+
+test('F22/F23 guardas v9: hora apagada por defecto y fotos solo data: WebP/JPEG', () => {
+  verificarGuardaHora(I);
+  verificarFotos(I);
+});
+
+// --------------------------------------------------------------------------
 // Roturas: cada una se aplica a una copia en memoria del script logica
 // (los archivos no se tocan) y la verificación correspondiente debe fallar.
 // --------------------------------------------------------------------------
@@ -2076,6 +2191,48 @@ const ROTURAS = [
     buscar: 'return conStock && esEntero(d.cantidad) && d.cantidad <= stockDe(disponibilidad);',
     poner: 'return true;',
     verificar: verificarHoraVisible,
+  },
+  {
+    prueba: 'F21',
+    nombre: 'tipoWhatsapp pide comprobante sin hora actual',
+    buscar: "if (!esNumero(ahoraMs) || ahoraMs >= recibo.vence_local) return 'NUEVO_VENCIDO';",
+    poner: "if (esNumero(ahoraMs) && ahoraMs >= recibo.vence_local) return 'NUEVO_VENCIDO';",
+    verificar: verificarFailClosed,
+  },
+  {
+    prueba: 'F6',
+    nombre: 'vistaRecibo pagable con reservado_hasta inválido',
+    buscar: 'isoAMs(respuesta.reservado_hasta) === null || ',
+    poner: '',
+    verificar: verificarFailClosed,
+  },
+  {
+    prueba: 'F6',
+    nombre: 'pedir comprobante y foto sin llave',
+    buscar: "if (bloque === 'PEDIR_DATOS' || bloque === 'FALLO') r.comprobante = { titulo: TEXTOS.pedirDatos, plazo: plazo, texto: '' };",
+    poner: "if (bloque === 'PEDIR_DATOS' || bloque === 'FALLO') r.comprobante = { titulo: TEXTOS.comprobanteTitulo, plazo: plazo, texto: TEXTOS.comprobanteTexto };",
+    verificar: verificarPagoSinLlave,
+  },
+  {
+    prueba: 'F6',
+    nombre: 'WhatsApp con la plantilla del comprobante sin llave',
+    buscar: 'r.waGenerico = true;',
+    poner: '',
+    verificar: verificarPagoSinLlave,
+  },
+  {
+    prueba: 'F22',
+    nombre: 'horaVisible sin la guarda de la bandera',
+    buscar: 'if (flagsEfectivos.hora === false) return false;',
+    poner: '',
+    verificar: verificarGuardaHora,
+  },
+  {
+    prueba: 'F23',
+    nombre: 'esFotoDataValida sin la expresión regular',
+    buscar: "if (typeof src !== 'string' || !RE_FOTO.test(src)) return false;",
+    poner: "if (typeof src !== 'string') return false;",
+    verificar: verificarFotos,
   },
 ];
 
