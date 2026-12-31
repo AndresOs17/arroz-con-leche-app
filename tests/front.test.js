@@ -711,10 +711,10 @@ test('F7 bloquesVisibles: textos de solo espacios ocultan su bloque', () => {
     msg_aviso_datos: false, nombre_venta: false, producto_nombre: false,
   });
   igual(I.encabezado(DISP, false, false), {
-    titulo: 'Arroz con leche de Ana', subtitulo: 'Vaso de 12 oz', precio: '$5.000 c/u', invitacion: 'Ordena aquí en menos de 1 minuto.',
+    titulo: 'Arroz con leche de Ana', subtitulo: 'Vaso de 12 oz', precio: '$5.000', invitacion: 'Ordena aquí en menos de 1 minuto.',
   });
   igual(I.encabezado(disp({ nombre_venta: '   ', producto_nombre: '  Arroz  ', capacidad_oz: null }), false, false), {
-    titulo: '', subtitulo: '', precio: '$5.000 c/u', invitacion: 'Ordena aquí en menos de 1 minuto.',
+    titulo: '', subtitulo: '', precio: '$5.000', invitacion: 'Ordena aquí en menos de 1 minuto.',
   });
   assert.equal(I.encabezado(disp({ capacidad_oz: '12' }), false, false).subtitulo, '');
   assert.equal(I.encabezado(disp({ producto_nombre: '   ' }), false, false).subtitulo, '', 'sin producto_nombre no hay subtítulo');

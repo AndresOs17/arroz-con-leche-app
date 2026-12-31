@@ -33,15 +33,16 @@ body {
   line-height: 1.45;
 }
 [hidden] { display: none !important; }
-.pagina { width: 100%; max-width: 480px; margin: 0 auto; padding: 12px 14px 40px; }
-h1, h2, h3 { font-family: var(--fuente-titulo); color: var(--texto); overflow-wrap: anywhere; }
-h2 { font-size: 22px; line-height: 1.25; margin: 0 0 12px; }
-h3 { font-size: 19px; line-height: 1.25; margin: 0 0 8px; }
+.pagina { width: 100%; max-width: 480px; margin: 0 auto; padding: 12px 16px calc(40px + env(safe-area-inset-bottom, 0px)); }
+h1, h2, h3 { color: var(--texto); overflow-wrap: anywhere; }
+h1 { font-family: var(--fuente-titulo); }
+h2 { font-family: var(--fuente-cuerpo); font-size: 1.125rem; font-weight: 700; line-height: 1.25; margin: 0 0 12px; }
+h3 { font-family: var(--fuente-titulo); font-size: 1.0625rem; line-height: 1.25; margin: 0 0 8px; }
 p { margin: 0 0 8px; overflow-wrap: anywhere; }
 p:last-child { margin-bottom: 0; }
 
 /* Galería: fotos en Base64 creadas por el script; sin foto no ocupa espacio. */
-.galeria { margin: 0 0 12px; }
+.galeria { margin: 0; }
 .galeria-marco { overflow: hidden; border-radius: 16px 16px 0 0; background: var(--borde); }
 .galeria-foto { display: block; width: 100%; aspect-ratio: 16 / 10; max-height: 200px; object-fit: cover; }
 .galeria-pista { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
@@ -69,21 +70,22 @@ p:last-child { margin-bottom: 0; }
 }
 .galeria-boton:disabled { color: var(--texto-suave); border-color: var(--borde); cursor: default; }
 
-/* Encabezado compacto. */
-.encabezado { margin: 0 0 4px; }
-.titulo { font-size: 28px; line-height: 1.15; margin: 4px 0 8px; }
-.franja-producto { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+/* Encabezado compacto. El texto comparte el eje del contenido de la tarjeta
+   (1px de borde + 20px de relleno); la galería ocupa todo el ancho. */
+.encabezado { margin: 0 0 16px; }
+.encabezado-texto { padding: 20px 21px 0; }
+.galeria:not([hidden]) + .encabezado-texto { margin-top: 16px; padding-top: 0; }
+.titulo { font-size: clamp(1.375rem, 5.4vw, 1.5rem); font-weight: 700; line-height: 1.2; margin: 0 0 8px; text-wrap: balance; }
+.franja-producto { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-start; gap: 6px; }
 .subtitulo { margin: 0; color: var(--texto-suave); font-size: 17px; }
+.franja-separador { color: var(--texto-suave); }
 .precio {
   margin: 0;
-  padding: 4px 14px;
   font-size: 20px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: var(--terracota-oscuro);
-  background: var(--blanco);
-  border: 2px solid var(--terracota);
-  border-radius: 999px;
+  white-space: nowrap;
+  color: var(--terracota);
 }
 .invitacion { margin: 8px 0 0; color: var(--texto-suave); }
 
@@ -92,7 +94,7 @@ p:last-child { margin-bottom: 0; }
   background: var(--blanco);
   border: 1px solid var(--borde);
   border-radius: 16px;
-  padding: 18px 16px;
+  padding: 18px 20px 22px;
   margin: 14px 0;
   box-shadow: 0 1px 2px var(--borde), 0 14px 24px -20px var(--texto-suave);
 }
@@ -102,12 +104,16 @@ p:last-child { margin-bottom: 0; }
 .caja-exito { background: var(--exito-fondo); color: var(--exito-texto); }
 .secundario { color: var(--texto-suave); }
 .fuerte { font-weight: 700; }
+#cerrado { padding: 16px 21px; }
+#cerrado-titulo { font-size: 1.125rem; line-height: 1.25; margin: 0 0 10px; }
 
-/* Formulario en 4 pasos. */
+/* Formulario en 4 pasos: 24px a cada lado de cada divisor. */
 .campos { margin: 0; padding: 0; border: 0; min-width: 0; }
-.paso { margin: 0 0 20px; padding: 0 0 18px; border-bottom: 1px solid var(--borde); }
+.paso { margin: 0 0 24px; padding: 0 0 24px; border-bottom: 1px solid var(--borde); }
 .paso-ultimo { margin-bottom: 0; padding-bottom: 0; border-bottom: 0; }
-.paso-titulo { font-size: 21px; margin: 0 0 12px; }
+.paso .caja { margin-bottom: 0; }
+.paso [role="radiogroup"] { display: flex; flex-direction: column; gap: 10px; }
+.paso [role="radiogroup"] ~ .campo { margin-top: 14px; }
 .campo { margin: 0 0 16px; padding: 0; border: 0; min-width: 0; }
 .campo:last-child { margin-bottom: 0; }
 label, .etiqueta { display: block; font-weight: 600; margin: 0 0 6px; padding: 0; }
@@ -125,7 +131,7 @@ input[type="text"], input[type="tel"], select, textarea {
   border: 1px solid var(--borde);
   border-radius: 12px;
 }
-textarea { min-height: 96px; resize: vertical; }
+textarea { min-height: 64px; resize: vertical; }
 ::placeholder { color: var(--texto-suave); opacity: 1; }
 input:disabled, select:disabled, textarea:disabled { background: var(--crema); color: var(--texto-suave); }
 input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible { outline: 3px solid var(--terracota); outline-offset: 2px; }
@@ -135,10 +141,14 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
 
 .fila-contador { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; }
 .fila-contador .etiqueta { margin: 0; min-width: 0; }
-.etiqueta-grande { font-size: 19px; font-weight: 700; }
-.subpaso { margin: 10px 0 0; padding: 8px 12px 12px; background: var(--crema); border-radius: 12px; }
+.etiqueta-grande { font-size: 1.0625rem; font-weight: 700; }
+/* 13px = relleno + borde del sub-bloque: ambos contadores comparten eje derecho. */
+.paso > .fila-contador { padding-right: 13px; }
+.subpaso { margin: 10px 0 0; padding: 10px 12px 12px; background: var(--crema); border: 1px solid var(--borde); border-radius: 12px; }
+.subpaso .fila-contador { flex-direction: column; align-items: flex-start; gap: 8px; min-height: 0; }
+.subpaso .contador { align-self: flex-end; }
 .contador { display: flex; align-items: center; gap: 12px; flex: 0 0 auto; }
-.contador output { min-width: 2ch; font-size: 24px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+.contador output { width: 32px; font-size: 24px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
 .boton-contador {
   width: 48px;
   height: 48px;
@@ -157,28 +167,28 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
 .boton-contador:active { background: var(--crema); color: var(--terracota-oscuro); border-color: var(--terracota-oscuro); }
 .boton-contador:disabled { color: var(--texto-suave); background: var(--crema); border-color: var(--borde); cursor: not-allowed; }
 .contador-pequeno output { font-size: 20px; }
-.contador-pequeno .boton-contador { width: 44px; height: 44px; min-width: 44px; font-size: 22px; }
+.contador-pequeno .boton-contador { width: 44px; height: 44px; min-width: 44px; margin: 0 2px; font-size: 22px; }
 
 .opcion {
   display: flex;
   align-items: flex-start;
   gap: 12px;
   min-height: 56px;
-  margin: 0 0 10px;
+  margin: 0;
   padding: 14px;
   font-weight: 400;
   background: var(--blanco);
-  border: 2px solid var(--borde);
+  border: 1.5px solid var(--borde);
   border-radius: 14px;
   cursor: pointer;
 }
-.opcion:has(input:checked) { border-color: var(--terracota); background: var(--crema); box-shadow: inset 0 0 0 1px var(--terracota); }
+.opcion:has(input:checked) { border-color: var(--terracota); background: var(--crema); }
 .opcion input { width: 24px; height: 24px; margin: 1px 0 0; flex: 0 0 auto; accent-color: var(--terracota); }
 .opcion-texto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .opcion-titulo { font-size: 17px; font-weight: 700; }
 .opcion-sub { color: var(--texto-suave); font-size: 15px; }
 
-.fila-total { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 18px 0 0; padding: 14px 0 0; border-top: 2px solid var(--borde); }
+.fila-total { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 24px 0 0; padding: 16px 0 0; border-top: 2px solid var(--borde); }
 .fila-total-etiqueta { font-size: 17px; font-weight: 600; }
 .fila-total-valor { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .reserva { margin: 8px 0 0; color: var(--texto-suave); font-size: 15px; }
@@ -234,6 +244,7 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
 .llave { margin: 4px 0; font-size: 22px; font-weight: 700; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
 .resguardo { margin: 12px 0 0; color: var(--texto-suave); font-size: 14px; }
 .trampa { position: absolute; left: -10000px; top: 0; width: 1px; height: 1px; overflow: hidden; }
+.invitacion, .ayuda, .reserva, .privacidad, .resguardo, .opcion-sub, #paso-comprobante-texto, #cerrado-ayuda { text-wrap: pretty; }
 </style>
 </head>
 <body>
@@ -241,12 +252,15 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
   <header class="encabezado">
     <!-- Foto del producto: va aquí solo cuando exista una foto real. Sin foto no se reserva espacio. -->
     <div id="galeria-producto" class="galeria" hidden></div>
-    <h1 id="titulo" class="titulo" hidden></h1>
-    <div id="franja-producto" class="franja-producto" hidden>
-      <p id="subtitulo" class="subtitulo" hidden></p>
-      <p id="precio" class="precio" hidden></p>
+    <div class="encabezado-texto">
+      <h1 id="titulo" class="titulo" hidden></h1>
+      <div id="franja-producto" class="franja-producto" hidden>
+        <p id="subtitulo" class="subtitulo" hidden></p>
+        <span id="franja-separador" class="franja-separador" aria-hidden="true" hidden>·</span>
+        <p id="precio" class="precio" hidden></p>
+      </div>
+      <p id="invitacion" class="invitacion" hidden></p>
     </div>
-    <p id="invitacion" class="invitacion" hidden></p>
   </header>
 
   <div id="aviso-actualizar" class="caja caja-aviso" role="status" hidden>
@@ -404,7 +418,7 @@ input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible
         <p id="error-metodo_previsto" class="error-campo" hidden></p>
         <div class="campo">
           <label for="nota">Nota (opcional)</label>
-          <textarea id="nota" name="nota_cliente" rows="3" placeholder="Ej.: sin canela o dejar en portería" aria-describedby="ayuda-nota error-nota_cliente"></textarea>
+          <textarea id="nota" name="nota_cliente" rows="2" placeholder="Ej.: sin canela o dejar en portería" aria-describedby="ayuda-nota error-nota_cliente"></textarea>
           <p id="ayuda-nota" class="ayuda" hidden></p>
           <p id="error-nota_cliente" class="error-campo" hidden></p>
         </div>
@@ -980,7 +994,7 @@ const Interfaz = (function () {
     return (Number(m[1]) === 1 ? '1 vaso' : m[1] + ' vasos') + t.slice(m[0].length);
   }
 
-  // Encabezado compacto: título, "Vaso de N oz", "$X c/u" e invitación.
+  // Encabezado compacto: título, "Vaso de N oz", "$X " e invitación.
   function encabezado(disponibilidad, cargando, fallo) {
     var d = disponibilidadValida(disponibilidad) ? disponibilidad : null;
     var estado = estadoDisponibilidad(disponibilidad, cargando, fallo);
@@ -989,7 +1003,7 @@ const Interfaz = (function () {
     return {
       titulo: d ? recortar(d.nombre_venta) : '',
       subtitulo: conVaso ? 'Vaso de ' + d.capacidad_oz + ' oz' : '',
-      precio: abierto ? formatearCOP(d.precio_cop) + ' c/u' : '',
+      precio: abierto ? formatearCOP(d.precio_cop) : '',
       invitacion: abierto ? TEXTOS.invitacion : ''
     };
   }
@@ -1667,7 +1681,7 @@ const Interfaz = (function () {
 
   var el = {
     galeria: $('galeria-producto'), titulo: $('titulo'), franjaProducto: $('franja-producto'),
-    subtitulo: $('subtitulo'), precio: $('precio'), invitacion: $('invitacion'),
+    subtitulo: $('subtitulo'), franjaSeparador: $('franja-separador'), precio: $('precio'), invitacion: $('invitacion'),
     avisoActualizar: $('aviso-actualizar'), reintentarActualizar: $('reintentar-actualizar'),
     carga: $('carga'), cargaTexto: $('carga-texto'), reintentarCarga: $('reintentar-carga'),
     cerrado: $('cerrado'), cerradoTitulo: $('cerrado-titulo'), proximaTanda: $('proxima-tanda'),
@@ -1774,6 +1788,7 @@ const Interfaz = (function () {
     mostrar(el.subtitulo, e.subtitulo !== '');
     el.precio.textContent = e.precio;
     mostrar(el.precio, e.precio !== '');
+    mostrar(el.franjaSeparador, e.subtitulo !== '' && e.precio !== '');
     mostrar(el.franjaProducto, e.subtitulo !== '' || e.precio !== '');
     var invitacion = vista === 'CON_STOCK' || vista === 'SIN_STOCK' ? e.invitacion : '';
     el.invitacion.textContent = invitacion;
